@@ -180,6 +180,9 @@ type Config struct {
 	// Seats: where she can tell people apart by where they are (a car): each position's role, the deployment's table
 	// (seats.go). Nil: she cannot, and everybody at her devices is the owner
 	Seats *Seats
+	// Car: she is in a car, and this is its state now, as her rules name it (car.go: parked, started, driving,
+	// state_unknown; the embedder's table maps its source's states to these). Nil: she is not in a car
+	Car func() string
 }
 
 type Core struct {

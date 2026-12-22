@@ -84,6 +84,8 @@ func (a *asking) question() string {
 type confirmBook struct {
 	mu   sync.Mutex
 	open []*asking
+	// unshown: in a car, her rules did not say the open questions may be shown now (car.go): they are said only
+	unshown bool
 }
 
 // HoldForConfirmation tells her rules a held call. → what they conclude now, for her host to carry out at once:
@@ -105,8 +107,10 @@ func (k *Core) HoldForConfirmation(h Held) string {
 			atoms = append(atoms, fmt.Sprintf("asker(%s)", k.asksAs()))
 		}
 	}
+	atoms = append(atoms, k.carAtoms()...) // in a car: and how may the question be put now
 	out, err := k.tellSecurity(atoms...)
 	k.confirmLog("asked", h, map[string]any{"told": atoms, "concluded": out, "error": errText(err)})
+	k.putAs(out)
 	switch {
 	case err != nil || out == nil && k.gate == nil:
 		k.confirmLog("refused", h, map[string]any{"why": "nothing held goes without her rules"})
@@ -333,6 +337,9 @@ func (k *Core) ConfirmCards() []metishome.ChoiceCard {
 	k.confirm.mu.Lock()
 	defer k.confirm.mu.Unlock()
 	var cards []metishome.ChoiceCard
+	if !k.questionsShown() { // in a car, on the road: said, nothing to read or to touch
+		return nil
+	}
 	for _, a := range k.confirm.open {
 		cards = append(cards, metishome.ChoiceCard{Member: "security", Generation: a.ID, ChoiceOffer: metishome.ChoiceOffer{
 			ID: ConfirmCard + a.ID, Premises: []string{a.question(), a.asked()},

@@ -216,3 +216,84 @@ func TestWhereSheTellsPeopleApartAYesCountsOnlyFromWhoMayGiveIt(t *testing.T) {
 		done(true)
 	}
 }
+
+// IN A CAR, HOW A QUESTION IS PUT FOLLOWS THE CAR'S STATE (ruling R2): a held question is on her screens while the
+// car stands, parked or started; on the road, and where the car's state is not known or its source says a word of its
+// own, it is not, and comes back when the car stands again. It stays open all the while and takes the same answers
+// from the same people: the owner's yes in words releases it on the road. CONTROL: outside a car (no state source)
+// the card is always there.
+func TestInACarAQuestionIsShownOnlyWhileTheCarStands(t *testing.T) {
+	rigRoot = carCatalog(t)
+	defer func() { rigRoot = "" }()
+	r := newRig(t, tasks.Mechanisms{})
+	const front = "place_one"
+	r.k.Cfg.Seats = &Seats{Roles: map[string]string{front: Owner}, Screen: front}
+	var answered []string
+	hold := func(id string) {
+		t.Helper()
+		st := r.k.HoldForConfirmation(Held{ID: id, Demander: "plugin", Plugin: "car", Tool: "car_do", Deed: "open", Class: "opening", What: "open the opening",
+			Answer: func(choice string) (string, error) { answered = append(answered, id+":"+choice); return "done", nil }})
+		if st != "asked" {
+			t.Fatalf("%s held: %s", id, st)
+		}
+	}
+	shown := func() int { return len(r.k.ConfirmCards()) }
+	views := func() (n int) {
+		for _, v := range r.k.openViews() {
+			if v.Kind == "confirm" {
+				n++
+			}
+		}
+		return n
+	}
+	hold("q-0")
+	if shown() != 1 || views() != 1 {
+		t.Fatalf("CONTROL: outside a car the question is on her screens: %d cards, %d views", shown(), views())
+	}
+	r.k.ConfirmFrom(ViaRoom, "no")
+
+	state := CarParked
+	r.k.Cfg.Car = func() string { return state }
+	for _, tc := range []struct {
+		state string
+		want  int
+	}{{CarParked, 1}, {CarStarted, 1}, {CarDriving, 0}, {CarUnknown, 0}, {"rolling", 0}, {"", 0}, {CarParked, 1}} {
+		state = tc.state
+		r.k.CarChanged()
+		if len(r.k.Asking()) != 0 {
+			t.Fatalf("a question left open: %v", r.k.Asking())
+		}
+		hold("q-" + tc.state)
+		if shown() != tc.want || views() != tc.want {
+			t.Fatalf("held while the car is %q: %d cards, %d views, want %d", tc.state, shown(), views(), tc.want)
+		}
+		if len(r.k.Asking()) != 1 {
+			t.Fatalf("held while the car is %q: the question is not open", tc.state)
+		}
+		r.k.ConfirmFrom(ViaRoom, "no")
+	}
+	// one question while the car's state moves under it: off her screens on the road, back when it stands
+	state = CarParked
+	r.k.CarChanged()
+	hold("q-moving")
+	for _, tc := range []struct {
+		state string
+		want  int
+	}{{CarStarted, 1}, {CarDriving, 0}, {CarUnknown, 0}, {CarDriving, 0}, {CarStarted, 1}, {CarDriving, 0}} {
+		state = tc.state
+		r.k.CarChanged()
+		if shown() != tc.want || views() != tc.want || len(r.k.Asking()) != 1 {
+			t.Fatalf("the car became %q: %d cards, %d views, want %d; open %v", tc.state, shown(), views(), tc.want, r.k.Asking())
+		}
+	}
+	// on the road it is still hers to ask and theirs to answer, in words: who may answer does not follow the car
+	answered = nil
+	r.k.HeardFrom("a_place_behind")
+	if r.k.ConfirmFrom(ViaRoom, "yes"); len(answered) != 0 {
+		t.Fatalf("on the road a guest's yes went through: %v", answered)
+	}
+	r.k.HeardFrom(front)
+	if r.k.ConfirmFrom(ViaRoom, "yes"); strings.Join(answered, " ") != "q-moving:yes" {
+		t.Fatalf("on the road the owner's yes in words: %v", answered)
+	}
+}

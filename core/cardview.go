@@ -104,6 +104,9 @@ func (k *Core) openViews() []CardView {
 	var out []CardView
 	k.confirm.mu.Lock()
 	for _, a := range k.confirm.open {
+		if !k.questionsShown() {
+			break
+		}
 		v := CardView{Card: ConfirmCard + a.ID, Generation: a.ID, Kind: "confirm", Question: a.asked(),
 			Opened: a.at, Until: a.at + confirmOpen}
 		for _, id := range []string{ConfirmYes, ConfirmNo, ConfirmAlways} {

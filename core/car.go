@@ -1,0 +1,64 @@
+package core
+
+import "slices"
+
+// The car's state as her rules name it (nina-narratives ontology/policy/driving, and the cabin domain's car): exactly
+// one at a time. Unknown is a state of its own and never parked. The embedder's one table maps its source's states
+// (a vehicle service's) to these four.
+const (
+	CarParked  = "parked"
+	CarStarted = "started" // occupied, not moving, ready to drive
+	CarDriving = "driving"
+	CarUnknown = "state_unknown"
+)
+
+// carNow: the state told now, one of the four; anything else its source says is unknown.
+func (k *Core) carNow() string {
+	switch s := k.Cfg.Car(); s {
+	case CarParked, CarStarted, CarDriving:
+		return s
+	}
+	return CarUnknown
+}
+
+// carAtoms: with a held question, what her rules are told of the car and asked: how may it be put now. Nothing
+// outside a car.
+func (k *Core) carAtoms() []string {
+	if k.Cfg.Car == nil {
+		return nil
+	}
+	return []string{"car(" + k.carNow() + ")", "question_due"}
+}
+
+// putAs keeps what her rules said of the manner: a card goes on her screens only on their ask_shown. Said to be
+// spoken, or nothing said (her composition has no such rule, or the car's state was not taken): no card.
+func (k *Core) putAs(out []string) {
+	if k.Cfg.Car == nil {
+		return
+	}
+	shown := slices.Contains(out, "ask_shown")
+	k.confirm.mu.Lock()
+	k.confirm.unshown = !shown
+	k.confirm.mu.Unlock()
+}
+
+// questionsShown: may her open questions be on her screens now. Outside a car, always. (Call with confirm.mu held.)
+func (k *Core) questionsShown() bool { return k.Cfg.Car == nil || !k.confirm.unshown }
+
+// CarChanged: the embedder says the car's state moved. Her rules are asked again how an open question is put, and
+// her screens follow: a card open while parked leaves them on the road and comes back when the car stands. Who may
+// answer it does not change with the car, and it can still be answered in words.
+func (k *Core) CarChanged() {
+	if k.Cfg.Car == nil {
+		return
+	}
+	out, err := k.tellSecurity(k.carAtoms()...)
+	if err != nil {
+		out = nil
+	}
+	k.putAs(out)
+	if k.Log != nil {
+		k.Log.Append(k.Cfg.Now(), "confirm", "car", "", "", map[string]any{"car": k.carNow(), "concluded": out, "error": errText(err)}, 1)
+	}
+	k.publishConfirms()
+}
