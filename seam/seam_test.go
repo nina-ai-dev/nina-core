@@ -46,6 +46,11 @@ var foreign = map[string]string{
 	"github.com/nina-ai-dev/nina-car":  "nina-core is the common part: it never imports a product (nina-car pins it)",
 	"go.mau.fi/":                       "messaging's modules (GPL) stay in nina-live",
 	"github.com/tetratelabs/wazero":    "the plugin host's runtime stays in nina-live",
+	// fsttm-live's plugins (her panel's HTTP and gRPC, a board's GPIO lines): a product starts those it wants, by
+	// importing fsttm-live's pkg/plugins/... (the user: "nina live and car keep their own transport http and grpc");
+	// the common set carries none of them, whichever package of it or under it would bring them
+	"github.com/nina-ai-dev/fsttm-live/internal/plugins/": "fsttm-live's plugins are the product's to start (pkg/plugins/...), never the common set's",
+	"github.com/nina-ai-dev/fsttm-live/pkg/plugins/":      "fsttm-live's plugins are the product's to start (pkg/plugins/...), never the common set's",
 }
 
 type module struct {
@@ -295,6 +300,28 @@ func TestTheSetsDirectoriesAreThere(t *testing.T) {
 }
 
 // The checks themselves, on made-up packages: each refuses what it is for, and lets the rest through.
+
+// CONTROL for fsttm-live's plugins: a package the set is built from that imports one (pkg/dialogue as it was, its blank
+// imports) is refused, the program's own import of a plugin package is too, and the dialogue itself is not.
+func TestFsttmLivesPluginsAreRefusedWhereverTheyComeFrom(t *testing.T) {
+	set := map[string]bool{self + "dialoguegate": true}
+	pkgs := []pkg{
+		{ImportPath: self + "dialoguegate", Imports: []string{"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"}},
+		{ImportPath: "github.com/nina-ai-dev/fsttm-live/pkg/dialogue", Imports: []string{
+			"github.com/nina-ai-dev/fsttm-live/internal/plugins/web", "github.com/nina-ai-dev/fsttm-live/internal/plugins/gpio",
+			"github.com/nina-ai-dev/fsttm-live/internal/plugin"}},
+		{ImportPath: self + "dialoguegate", Imports: []string{"github.com/nina-ai-dev/fsttm-live/pkg/plugins/web"}},
+	}
+	found, _ := breaches(pkgs, set, nil)
+	if len(found) != 3 {
+		t.Fatalf("found %q, want internal/plugins/web, internal/plugins/gpio and pkg/plugins/web refused, and nothing else", found)
+	}
+	for _, f := range found {
+		if strings.Contains(f, "imports github.com/nina-ai-dev/fsttm-live/pkg/dialogue") || strings.HasSuffix(f, "internal/plugin:") {
+			t.Errorf("refused what is allowed: %s", f)
+		}
+	}
+}
 
 func TestASetImportingMessagingOrThePluginHostIsRefused(t *testing.T) {
 	set := map[string]bool{self + "core": true}
