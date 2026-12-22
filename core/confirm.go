@@ -101,6 +101,9 @@ func (k *Core) HoldForConfirmation(h Held) string {
 	atoms := []string{fmt.Sprintf("confirm_asked(%s,%s,%s)", h.Deed, h.Class, h.Demander)}
 	if h.Requested {
 		atoms = append(atoms, fmt.Sprintf("requested(%s,%s)", h.Deed, h.Class))
+		if k.Cfg.Seats != nil { // where she tells people apart a request is its own yes only from who may ask it
+			atoms = append(atoms, fmt.Sprintf("asker(%s)", k.asksAs()))
+		}
 	}
 	out, err := k.tellSecurity(atoms...)
 	k.confirmLog("asked", h, map[string]any{"told": atoms, "concluded": out, "error": errText(err)})
@@ -225,12 +228,19 @@ func (k *Core) ConfirmTap(card, choice string) error {
 		return fmt.Errorf("an answer is yes, no or always")
 	}
 	k.markUnlessMarked(ConfirmCard+a.ID, a.ID, CardAnswered, choice, ByTap)
-	k.answerConfirm(a, choice, ViaRoom)
+	k.answerConfirmAs(a, choice, ViaRoom, true)
 	return nil
 }
 
 // answerConfirm tells her rules the answer and does what they conclude. → what became of it, in words.
 func (k *Core) answerConfirm(a *asking, choice, via string) string {
+	return k.answerConfirmAs(a, choice, via, false)
+}
+
+// answerConfirmAs: answerConfirm, tapped on one of her screens or not. Where she tells people apart (Cfg.Seats) the
+// role of whoever answered is told with a yes and an always, and taken away with it (her link keeps nothing of a
+// beat): her rules decide whether that yes is theirs to give.
+func (k *Core) answerConfirmAs(a *asking, choice, via string, tapped bool) string {
 	edge := map[string]string{ConfirmYes: "confirm_given", ConfirmAlways: "confirm_always", ConfirmNo: "confirm_refused"}[choice]
 	by := BySaid // the host's reading of a turn in the room (a tap marked its own first)
 	if via == ViaDirect {
@@ -239,8 +249,13 @@ func (k *Core) answerConfirm(a *asking, choice, via string) string {
 	k.markUnlessMarked(ConfirmCard+a.ID, a.ID, CardAnswered, choice, by)
 	// the question is the host's to keep (her link hands each conclusion over): told again with its answer
 	atom := fmt.Sprintf("%s(%s,%s,%s)", edge, a.Deed, a.Class, via)
-	out, err := k.tellSecurity(a.question(), atom)
-	k.confirmLog("answer", a.Held, map[string]any{"told": atom, "concluded": out, "error": errText(err)})
+	told := []string{a.question(), atom}
+	who := k.answererAtom(choice, via, tapped)
+	if who != "" {
+		told = append(told, who)
+	}
+	out, err := k.tellSecurity(told...)
+	k.confirmLog("answer", a.Held, map[string]any{"told": atom, "who": who, "concluded": out, "error": errText(err)})
 	switch {
 	case err != nil:
 		return fmt.Sprintf("Nothing is done yet: her rules could not be told the answer (%v).", err)

@@ -177,10 +177,14 @@ type Config struct {
 	// StepTools: the deeds her plugins' tools are, "deed class" → the tools (their adapters'; core/plan_steps.go)
 	StepTools func() map[string][]string
 	Now       func() float64
+	// Seats: where she can tell people apart by where they are (a car): each position's role, the deployment's table
+	// (seats.go). Nil: she cannot, and everybody at her devices is the owner
+	Seats *Seats
 }
 
 type Core struct {
 	speaker                string      // "": the owner's standing, always; a test of her rules' other standings sets it (told.go asksAs)
+	heard                  heardAt     // where the turn now being handled came from, where she tells people apart (seats.go)
 	doubts                 doubtBook   // the deeds her rules doubted, to be asked on her card (deed.go HoldDoubted)
 	late                   lateAnswers // the person's requests left pending by her voice's call: their outcome owed to them (late.go)
 	keep                   keeping     // rules.keep (keep.go)

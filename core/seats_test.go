@@ -1,0 +1,218 @@
+package core
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/nina-ai-dev/nina-core/rigenv"
+	"github.com/nina-ai-dev/nina-core/tasks"
+)
+
+// carCatalog: a catalog whose composition is hers in a car (nina-narratives workspaces/car: her personality's, with
+// the authority unit in its director), built here as liveCatalog builds the live one. Skipped where the narratives
+// checkout beside this one has no such workspace yet.
+func carCatalog(t *testing.T) string {
+	car := os.Getenv("NINA_TEST_CAR")
+	if car == "" {
+		car, _ = filepath.Abs("../../nina-narratives/workspaces/car/domains")
+	}
+	if _, err := os.Stat(filepath.Join(car, "composition.yaml")); err != nil {
+		t.Skipf("no car workspace at %s", car)
+	}
+	rigenv.Metisc(t)
+	cmd := exec.Command(os.Getenv("METISC"), "build", ".")
+	cmd.Dir = car
+	cmd.Env = append(os.Environ(), "METIS_HOME="+filepath.Dir(filepath.Dir(filepath.Dir(car)))) // its director takes her ontology from the checkout's root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("metisc build (the car workspace): %v\n%s", err, out)
+	}
+	if m := regexp.MustCompile(`(?m)^image \S+ (v-[0-9a-f]+)`).FindSubmatch(out); m != nil {
+		olds, _ := filepath.Glob(filepath.Join(car, "build", "*.image.v-*"))
+		for _, d := range olds {
+			if !strings.HasSuffix(d, "."+string(m[1])) {
+				os.RemoveAll(d)
+			}
+		}
+	}
+	cat, _ := filepath.Abs("../testdata/catalog")
+	root := t.TempDir()
+	for _, f := range []string{"character.yaml", "persona.yaml", "world"} {
+		if err := os.Symlink(filepath.Join(cat, f), filepath.Join(root, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(car, filepath.Join(root, "domains")); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// The table is the deployment's and her host only reads it: a position it has gives its role, any other a guest's.
+func TestASeatsRoleIsTheTablesAndAnUnknownPlaceIsAGuests(t *testing.T) {
+	s := &Seats{Roles: map[string]string{"first": Owner, "second": Member, "third": Guest, "odd": "captain"}, Screen: "first"}
+	for at, want := range map[string]string{"first": Owner, "second": Member, "third": Guest, "odd": Guest, "nowhere": Guest, "": Guest} {
+		if got := s.RoleAt(at); got != want {
+			t.Errorf("at %q: %s, want %s", at, got, want)
+		}
+	}
+	k := &Core{}
+	k.HeardFrom("third")
+	if k.asksAs() != Owner || k.answersAs(ViaRoom, false) != "" || k.answererAtom(ConfirmYes, ViaRoom, false) != "" {
+		t.Errorf("CONTROL: with no table she cannot tell people apart: asks as %s, answers as %q", k.asksAs(), k.answersAs(ViaRoom, false))
+	}
+	k.Cfg.Seats = s
+	if k.asksAs() != Guest || k.answererAtom(ConfirmYes, ViaRoom, false) != "answerer(guest)" {
+		t.Errorf("heard from the third: asks as %s, %s", k.asksAs(), k.answererAtom(ConfirmYes, ViaRoom, false))
+	}
+	if got := k.answererAtom(ConfirmAlways, ViaRoom, true); got != "answerer(owner)" {
+		t.Errorf("a tap is from her screens' seat: %s", got)
+	}
+	if got := k.answererAtom(ConfirmYes, ViaDirect, false); got != "answerer(owner)" {
+		t.Errorf("a known person's direct message keeps the owner's standing: %s", got)
+	}
+	if got := k.answererAtom(ConfirmYes, ViaModel, false); got != "answerer(guest)" {
+		t.Errorf("her model's words get the speaker's role (the channel is mute in her rules): %s", got)
+	}
+	if got := k.answererAtom(ConfirmNo, ViaRoom, false); got != "" {
+		t.Errorf("a no is not guarded, nothing is told with it: %s", got)
+	}
+	k.HeardFrom("first")
+	if k.asksAs() != Owner || k.answersAs(ViaRoom, false) != Owner {
+		t.Errorf("heard from the first: asks as %s", k.asksAs())
+	}
+	k.HeardFrom("")
+	if k.asksAs() != Guest {
+		t.Errorf("a place her sense cannot name: asks as %s, want a guest", k.asksAs())
+	}
+}
+
+// WHERE SHE TELLS PEOPLE APART, A YES COUNTS ONLY FROM WHO MAY GIVE IT (subject nina-roles-cabin, Part A): on her
+// composition in a car, with a seat table of two positions, a held call to open a window (a guest may not open) goes
+// on the yes of the owner's seat and of a tap on her screen there, never on a yes from any other place; a guest's yes
+// releases what a guest may do (pausing what plays), a guest's "always" is a yes for this once, and anyone's no drops
+// the call. A request is its own yes only from the owner's seat. CONTROL: on the same composition with no table her
+// host tells no role, and no yes releases anything (in that composition nothing lets a yes through unless its giver's
+// role is told: absent is not a yes).
+func TestWhereSheTellsPeopleApartAYesCountsOnlyFromWhoMayGiveIt(t *testing.T) {
+	rigRoot = carCatalog(t)
+	defer func() { rigRoot = "" }()
+	r := newRig(t, tasks.Mechanisms{})
+	if r.k.gate == nil {
+		t.Fatal("her composition in a car opened without her rules")
+	}
+	const front, back = "place_one", "place_two" // invented positions: the table is a deployment's data
+	seats := &Seats{Roles: map[string]string{front: Owner}, Screen: front}
+	var answered []string
+	held := func(id, deed, class string, requested bool) Held {
+		return Held{ID: id, Demander: "plugin", Plugin: "car", Tool: "car_do", Deed: deed, Class: class, What: deed + " the " + class,
+			Requested: requested,
+			Answer:    func(choice string) (string, error) { answered = append(answered, id+":"+choice); return "done", nil }}
+	}
+	hold := func(id, deed, class string) {
+		t.Helper()
+		if got := r.k.HoldForConfirmation(held(id, deed, class, false)); got != "asked" {
+			t.Fatalf("%s, %s %s held: %s, want asked", id, deed, class, got)
+		}
+	}
+	got := func() string { return strings.Join(answered, " ") }
+
+	// CONTROL first: no table. Her host tells no role, so no yes is let through, by word or by tap.
+	hold("c-0", "open", "opening")
+	if !r.k.ConfirmFrom(ViaRoom, "yes") || got() != "" || len(r.k.Asking()) != 1 {
+		t.Fatalf("CONTROL: with no role told a yes went through: answered %q, open %v", got(), r.k.Asking())
+	}
+	if err := r.k.ConfirmTap(ConfirmCard+"c-0", ConfirmYes); err != nil || got() != "" {
+		t.Fatalf("CONTROL: with no role told a tap went through: %v, answered %q", err, got())
+	}
+	if !r.k.ConfirmFrom(ViaRoom, "no") || got() != "c-0:no" { // a no is anyone's, told or not
+		t.Fatalf("CONTROL: a no with no role told: answered %q", got())
+	}
+	answered = nil
+
+	r.k.Cfg.Seats = seats
+	hold("c-1", "open", "opening")
+	for _, at := range []string{back, "", "a_place_the_table_does_not_have"} {
+		r.k.HeardFrom(at)
+		answeredIt, became := r.k.ConfirmSays(ViaRoom, "Yes, open it.")
+		if !answeredIt || got() != "" || len(r.k.Asking()) != 1 || !strings.Contains(became, "still waits") {
+			t.Fatalf("a yes heard from %q: answered %q, open %v, %q: not theirs to give", at, got(), r.k.Asking(), became)
+		}
+	}
+	r.k.HeardFrom(back)
+	if !r.k.ConfirmFrom(ViaRoom, "always") || got() != "" {
+		t.Fatalf("a guest's always to what a guest may not do: answered %q", got())
+	}
+	if !r.k.ConfirmFrom(ViaModel, "yes") || got() != "" {
+		t.Fatalf("her model's yes: answered %q", got())
+	}
+	r.k.HeardFrom(front)
+	if !r.k.ConfirmFrom(ViaModel, "yes") || got() != "" {
+		t.Fatalf("her model's yes with the owner speaking: answered %q: the channel is mute whoever speaks", got())
+	}
+	if !r.k.ConfirmFrom(ViaRoom, "yes") || got() != "c-1:yes" || len(r.k.Asking()) != 0 {
+		t.Fatalf("the owner's yes: answered %q, open %v", got(), r.k.Asking())
+	}
+
+	// a tap on her screen is from the screen's seat, whoever spoke last
+	hold("c-2", "open", "opening")
+	r.k.HeardFrom(back)
+	if err := r.k.ConfirmTap(ConfirmCard+"c-2", ConfirmYes); err != nil || got() != "c-1:yes c-2:yes" {
+		t.Fatalf("a tap on her screen: %v, answered %q", err, got())
+	}
+	// a known person's direct message keeps the owner's standing
+	hold("c-3", "open", "opening")
+	if !r.k.ConfirmFrom(ViaDirect, "yes") || !strings.HasSuffix(got(), " c-3:yes") {
+		t.Fatalf("a direct message's yes: answered %q", got())
+	}
+	// what a guest may do themselves, a guest's yes releases; a guest's always is a yes for this once
+	hold("c-4", "pause", "play")
+	if !r.k.ConfirmFrom(ViaRoom, "yes") || !strings.HasSuffix(got(), " c-4:yes") {
+		t.Fatalf("a guest's yes to pausing: answered %q", got())
+	}
+	hold("c-5", "pause", "play")
+	if !r.k.ConfirmFrom(ViaRoom, "always") || !strings.HasSuffix(got(), " c-5:yes") {
+		t.Fatalf("a guest's always to pausing: answered %q, want this once (yes)", got())
+	}
+	// CONTROL: the owner's always stands
+	hold("c-6", "pause", "play")
+	r.k.HeardFrom(front)
+	if !r.k.ConfirmFrom(ViaRoom, "always") || !strings.HasSuffix(got(), " c-6:always") {
+		t.Fatalf("CONTROL: the owner's always: answered %q", got())
+	}
+	// anyone may say no
+	hold("c-7", "open", "opening")
+	r.k.HeardFrom(back)
+	if !r.k.ConfirmFrom(ViaRoom, "no") || !strings.HasSuffix(got(), " c-7:no") || len(r.k.Asking()) != 0 {
+		t.Fatalf("a guest's no: answered %q, open %v", got(), r.k.Asking())
+	}
+
+	// a request is its own yes only from who may ask it: a guest's is put as a question, the owner's goes at once
+	n := len(answered)
+	if st := r.k.HoldForConfirmation(held("c-8", "open", "opening", true)); st != "asked" || len(answered) != n {
+		t.Fatalf("a call held for what a guest asked for: %s, answered %q", st, got())
+	}
+	r.k.HeardFrom(front)
+	if !r.k.ConfirmFrom(ViaRoom, "yes") || !strings.HasSuffix(got(), " c-8:yes") {
+		t.Fatalf("... and the owner's yes to it: answered %q", got())
+	}
+	if st := r.k.HoldForConfirmation(held("c-9", "open", "opening", true)); st != "released" {
+		t.Fatalf("CONTROL: a call held for what the owner asked for: %s, want released", st)
+	}
+
+	// who asks: a guest's request for what a guest may not do is turned away before any call is made
+	r.k.HeardFrom(back)
+	if done, refusal := r.k.JudgeDeed("car", "car_do", "open", "opening"); done != nil || !strings.Contains(refusal, "Not done") {
+		t.Fatalf("a guest opened a window (%q)", refusal)
+	}
+	r.k.HeardFrom(front)
+	if done, refusal := r.k.JudgeDeed("car", "car_do", "open", "opening"); refusal != "" || done == nil {
+		t.Fatalf("CONTROL: the owner asking to open a window: refused %q", refusal)
+	} else {
+		done(true)
+	}
+}

@@ -262,12 +262,16 @@ func (e errNotSaid) Error() string { return string(e) }
 // 2026-12-19: "authoritative answer is always the person who's speaking"; no standing, no part taken on trust).
 func (k *Core) AsksAs() string { return k.asksAs() }
 
-// asksAs: the standing the person speaking asks with: the owner's, always. No config, plugin or statement of theirs
-// changes it. Her rules know other standings (a member, a guest: the security ontology's, not deployed until her voice
-// tells one person from another); speaker is how their tests ask as one.
+// asksAs: the standing the person speaking asks with: the owner's, always, where she cannot tell people apart. No
+// config, plugin or statement of theirs changes it. Where she can (Cfg.Seats: a car, the seat says who speaks) it is
+// the role of the place the turn was heard from, by the deployment's table, a guest's for a place it does not have
+// (seats.go); what a role may do is her rules' to decide, never her host's. speaker is how tests ask as one.
 func (k *Core) asksAs() string {
 	if k.speaker != "" {
 		return k.speaker
+	}
+	if r := k.spokenAs(); r != "" {
+		return r
 	}
 	return Owner
 }
