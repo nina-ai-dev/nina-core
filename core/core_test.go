@@ -22,7 +22,6 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-core/agenda"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
@@ -34,6 +33,7 @@ import (
 	"github.com/nina-ai-dev/nina-core/taste"
 	"github.com/nina-ai-dev/nina-core/timers"
 	"github.com/nina-ai-dev/nina-core/world"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 	"github.com/sky-valley/pi/ai"
 	"github.com/sky-valley/pi/ai/providers"
 	"gopkg.in/yaml.v3"

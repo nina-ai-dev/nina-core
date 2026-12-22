@@ -1,8 +1,8 @@
 package world
 
 import (
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // The world's tests are about a home (semantic-world's test day): the home as the world's domain, with nothing of

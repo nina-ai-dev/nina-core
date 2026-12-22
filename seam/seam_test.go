@@ -17,7 +17,23 @@ const self = "github.com/nina-ai-dev/nina-core/"
 
 // homeTypes is the semantic world's home domain: Home Assistant's states as the world's input. Step 2 gives the world a
 // domain-neutral event and makes home one domain of it; until then the home types stay only where they are used now.
+// Since nina-split step 8 (2026-12-22) the home is nina-home's (ninaHome: home, building maps, homeworld). The set's
+// code imports neither, and its tests may import nina-home: they run core over a real home. That is acyclic, because
+// nina-home imports nothing of nina-core.
 const homeTypes = "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+
+// ninaHome is Nina's home module: the set's tests may import it, its code never.
+const ninaHome = "github.com/nina-ai-dev/nina-home"
+
+// isHome: I is a home package, the old (metis-worlds') or nina-home's.
+func isHome(i string) bool {
+	for _, h := range []string{homeTypes, ninaHome} {
+		if i == h || strings.HasPrefix(i, h+"/") {
+			return true
+		}
+	}
+	return false
+}
 
 // homeTypesAt are the packages of the set's build that may use the home types: none since nina-split 2c
 // (2026-12-22), when the world took its domain from the product (nina-live's homedomain). The list only shrinks: a
@@ -134,7 +150,7 @@ func breaches(pkgs []pkg, set, homeAt map[string]bool) (found []string, homeUsed
 					why = "not in the set: add it to seam.Packages (with what it imports) or cut the import"
 				}
 				found = append(found, p.ImportPath+" imports "+i+": "+why)
-			case i == homeTypes || strings.HasPrefix(i, homeTypes+"/"):
+			case isHome(i):
 				homeUsed[p.ImportPath] = true
 				if !homeAt[p.ImportPath] {
 					found = append(found, p.ImportPath+" imports the home types ("+i+"): the set reads the world's "+
@@ -240,7 +256,7 @@ func TestTheSetsTestsImportOnlyTheSet(t *testing.T) {
 
 func TestATestImportingAProductPackageIsRefusedAndTheHomeTypesAreNot(t *testing.T) {
 	set := map[string]bool{self + "core": true, self + "world": true}
-	pkgs := []pkg{{ImportPath: self + "core", TestImports: []string{self + "world", self + "homedomain", homeTypes, "testing"},
+	pkgs := []pkg{{ImportPath: self + "core", TestImports: []string{self + "world", self + "homedomain", homeTypes, ninaHome + "/home", "testing"},
 		XTestImports: []string{self + "app"}}}
 	found := testBreaches(pkgs, set)
 	if len(found) != 2 || !strings.Contains(found[0], self+"app") || !strings.Contains(found[1], self+"homedomain") {
@@ -356,6 +372,10 @@ func TestANewUseOfTheHomeTypesIsRefusedAndAnAllowedOneIsNot(t *testing.T) {
 	found, used := breaches(pkgs, set, map[string]bool{self + "core": true})
 	if len(found) != 1 || !strings.Contains(found[0], self+"dialoguegate") {
 		t.Fatalf("found %q, want only dialoguegate's use", found)
+	}
+	// nina-home's home in the set's code is refused as the old home is (nina-split step 8)
+	if f, _ := breaches([]pkg{{ImportPath: self + "world", Imports: []string{ninaHome + "/home"}}}, map[string]bool{self + "world": true}, nil); len(f) != 1 {
+		t.Errorf("an import of nina-home's home by the set's code: found %q, want it refused", f)
 	}
 	if !used[self+"core"] || !used[self+"dialoguegate"] {
 		t.Errorf("uses %v, want core and dialoguegate", used)

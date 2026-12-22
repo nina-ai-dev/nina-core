@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"github.com/nina-ai-dev/nina-core/tasks"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // A goal for a room's air is the person's word, kept by the world when comfort's rules take it: the rules say

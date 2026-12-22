@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-core/tasks"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // A person's word about a level stands until a sensor's reading of it changes after it (step 5 case 3, localhost

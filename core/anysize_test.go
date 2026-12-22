@@ -13,7 +13,7 @@ import (
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/tasks"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // houseDevice obeys every unit of the house, as its feed would report it.

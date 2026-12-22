@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/tasks"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // a world to push: the kitchen's thermometer read every ten minutes, each reading settled

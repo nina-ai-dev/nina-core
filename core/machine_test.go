@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-core/tasks"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // Her machine past its limit is a hazard: the people around hear of it at once, quiet or not, once per crossing.

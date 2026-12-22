@@ -9,11 +9,11 @@ import (
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"github.com/nina-ai-dev/nina-core/habits"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/tasks"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 var rigDevice metishome.Device

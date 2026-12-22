@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/world"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // The home discovered again (HOME-MODEL.md step 6): at the person's word (home_find) the providers are asked anew and

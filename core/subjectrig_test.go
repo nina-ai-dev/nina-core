@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // mapProvider is the rig's home provider, as a deployed one is (app/subject.go: a provider tells the world the home it
