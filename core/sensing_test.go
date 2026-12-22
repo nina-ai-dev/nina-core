@@ -15,8 +15,8 @@ import (
 	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // a world to push: the kitchen's thermometer read every ten minutes, each reading settled
@@ -474,7 +474,7 @@ func TestWithTheNetworkDownSensingStaysBounded(t *testing.T) {
 // cold to fair and her rules begin the heating on the bedroom's unit, with the network down and nobody asked.
 // CONTROL: the kitchen's reading (a room with no unit) begins nothing: no device is named for it.
 func TestHerOwnDeedActsInTheRoomWhoseReadingMoved(t *testing.T) {
-	b, err := os.ReadFile("../catalog/world/home.map.json")
+	b, err := os.ReadFile("../testdata/catalog/world/home.map.json")
 	if err != nil {
 		t.Skip("no home map beside the catalog")
 	}
@@ -556,7 +556,7 @@ func TestHerOwnDeedActsInTheRoomWhoseReadingMoved(t *testing.T) {
 // were never told; the said "high" stood and the drying was closed no_effect). As there: rules.keep on, the humidity,
 // a quick drying. CONTROL: a reading that leaves the level where it was tells nothing after the restart.
 func TestALevelThatMovesAfterARestartIsAnEdge(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "catalog", "world", "home.map.json"))
+	b, err := os.ReadFile(filepath.Join("..", "testdata", "catalog", "world", "home.map.json"))
 	if err != nil {
 		t.Skip("no world map in this catalog")
 	}

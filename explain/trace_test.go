@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 func traced(t *testing.T, now float64) (*Explainer, *nlog.Log) {

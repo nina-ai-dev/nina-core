@@ -29,8 +29,8 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 
-	"github.com/nina-ai-dev/nina-live/strain"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/strain"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 const (

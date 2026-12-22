@@ -15,8 +15,8 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/sky-valley/pi/ai/providers"
 )
 
@@ -44,7 +44,7 @@ type memberHome struct {
 
 func newMemberHome(t *testing.T, facts ...string) *memberHome {
 	t.Helper()
-	b, err := os.ReadFile("../catalog/world/home.map.json")
+	b, err := os.ReadFile("../testdata/catalog/world/home.map.json")
 	if err != nil {
 		t.Skip("no home map beside the catalog")
 	}

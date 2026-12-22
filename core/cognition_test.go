@@ -2,7 +2,7 @@ package core
 
 import (
 	"context"
-	"github.com/nina-ai-dev/nina-live/rigenv"
+	"github.com/nina-ai-dev/nina-core/rigenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
-// liveCatalog is ../catalog with its domains the live workspace's (nina-narratives workspaces/live/domains: the
+// liveCatalog is ../testdata/catalog with its domains the live workspace's (nina-narratives workspaces/live/domains: the
 // devices and the cognition under one director, the redesign's W4), its image built; the test skips without it.
 func liveCatalog(t *testing.T) string {
 	live := os.Getenv("NINA_TEST_LIVE")
@@ -42,7 +42,7 @@ func liveCatalog(t *testing.T) string {
 			}
 		}
 	}
-	cat, _ := filepath.Abs("../catalog")
+	cat, _ := filepath.Abs("../testdata/catalog")
 	root := t.TempDir()
 	for _, f := range []string{"character.yaml", "persona.yaml", "world"} {
 		if err := os.Symlink(filepath.Join(cat, f), filepath.Join(root, f)); err != nil {

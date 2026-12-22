@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/music"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/music"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // ownPlayer: a player that says whether it plays, whoever started it (music.Goer, music.Sounder): the test starts it

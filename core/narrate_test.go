@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/explain"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-core/explain"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // sayVoice is her voice with its Do (the dialogue's "say": her narration, a SAY line).

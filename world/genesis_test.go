@@ -7,7 +7,7 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // A log written before her world took its domain from the product (nina-split 2c) opens as the same configuration:

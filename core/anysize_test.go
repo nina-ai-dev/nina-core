@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
@@ -41,7 +41,7 @@ func (d houseDevice) reads(prefix, state string) {
 // night scene; a unit the house does not have is still refused. CONTROL: with the fixed slots (u1..u8) the twelfth had
 // no rule.
 func TestAHomeOfAnySize(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "catalog", "world", "home.map.json"))
+	b, err := os.ReadFile(filepath.Join("..", "testdata", "catalog", "world", "home.map.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

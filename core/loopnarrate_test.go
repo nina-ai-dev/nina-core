@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // What her rules concluded is said in their own sentences (docs/design/narration-in-the-loop.md): each fired rule's

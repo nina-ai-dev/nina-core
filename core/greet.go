@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/persona"
+	"github.com/nina-ai-dev/nina-core/persona"
 )
 
 // Somebody comes in after nobody was there (the radar; later a device seen again): an occasion for a word of hers.

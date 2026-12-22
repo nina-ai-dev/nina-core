@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // Asked what is set, her timers' answer names each timer with its time left, and a cancel's answer says what is left

@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // Her open question holds her voice's attention (QuestionOpen): a held deed's card open is one; CONTROLs: none open is

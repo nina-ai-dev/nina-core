@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // The person's bare words keep their "it" (Hestia, 2026-12-13): a contact touched, "send her a message" was handed to

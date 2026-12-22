@@ -3,13 +3,13 @@ package core
 import (
 	"context"
 	"encoding/json"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"strings"
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A plugin's tool as a deed, asked of her real rules: a mild deed the ontology knows (begin a function) is admitted

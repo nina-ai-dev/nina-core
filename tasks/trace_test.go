@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/sky-valley/pi/ai"
 	"github.com/sky-valley/pi/ai/providers"
 )

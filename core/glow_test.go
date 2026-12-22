@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // lights: her device layer as a plugin's lights answer it: each light op recorded (slot op value); a light without

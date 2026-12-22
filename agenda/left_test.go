@@ -11,7 +11,7 @@ import (
 
 // cardLefts: the constants of the agenda card's closed type left_why (its rules' left_event(left_why, target)).
 func cardLefts(t *testing.T) []Left {
-	d, err := filepath.EvalSymlinks("../catalog/domains/agenda")
+	d, err := filepath.EvalSymlinks("../testdata/catalog/domains/agenda")
 	if err != nil {
 		t.Fatalf("the agenda card: %v (catalog/domains is nina-narratives devices/, its sibling)", err)
 	}

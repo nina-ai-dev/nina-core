@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A touch on her cards (core/attention.go): the item is read again by its id, and what its reader says is what is before

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 func surpriseRows(k *Core) (n int, domains []string) {

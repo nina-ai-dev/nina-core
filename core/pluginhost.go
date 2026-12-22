@@ -3,7 +3,7 @@ package core
 import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 
-	"github.com/nina-ai-dev/nina-live/taste"
+	"github.com/nina-ai-dev/nina-core/taste"
 )
 
 // PluginHost is a plugin's rules' host: a package of its domains with a Go side, registered when the composition has

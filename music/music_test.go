@@ -8,7 +8,7 @@ import (
 	"time"
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
-	"github.com/nina-ai-dev/nina-live/taste"
+	"github.com/nina-ai-dev/nina-core/taste"
 )
 
 // One knob: the music at her voice's level (lively), on a stream at -19 dBFS at 100 % and her voice at -36 dBFS;

@@ -25,8 +25,8 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	"github.com/nina-ai-dev/nina-live/display"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-core/display"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // Explainer narrates the trace.

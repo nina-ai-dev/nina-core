@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/explain"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/explain"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 func TestNarrationRequiresARecordedSubject(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // home_read: the query channel (design/ontology/sensing-and-query.md, step 1). A read is no deed: it is answered from

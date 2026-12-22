@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // Her Settings' thinking level: low by default, the person's choice over it, told to her screens with her models'

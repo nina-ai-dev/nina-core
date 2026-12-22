@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // lateAnswers: the person's requests her voice asked of her rules that the rules had not decided when the call gave

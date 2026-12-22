@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // The persona alone: her own composition (NINA_PERSONA_ROOT: domains/ with its image built, and a map of an empty

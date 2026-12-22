@@ -11,7 +11,7 @@ import (
 	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A person's word about a level stands until a sensor's reading of it changes after it (step 5 case 3, localhost
@@ -20,7 +20,7 @@ import (
 // given up. A word said after the reading moved still stands over it. CONTROL: with the word kept regardless of
 // the reading's later change (levelMovedSince false), the dried kitchen is still high to her rules.
 func TestAWordStandsUntilTheReadingMovesAfterIt(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "catalog", "world", "home.map.json"))
+	b, err := os.ReadFile(filepath.Join("..", "testdata", "catalog", "world", "home.map.json"))
 	if err != nil {
 		t.Skip("no world map in this catalog")
 	}

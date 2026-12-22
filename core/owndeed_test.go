@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // One path for every deed of hers (nina-controller, 2026-12-19; decided 2026-12-15: a task acts under her role, a

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // fakeStock: a provider's read tool, its answer set by the test (an error: it fails).

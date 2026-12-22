@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/routines"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/routines"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // TestARoutineEndToEnd: with the real rules. A routine is proposed through her card (read back, not kept), one

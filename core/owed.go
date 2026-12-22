@@ -6,7 +6,7 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/nina-ai-dev/nina-live/routines"
+	"github.com/nina-ai-dev/nina-core/routines"
 )
 
 // A deed asked for a while ("the radio for ten minutes") is a request with a manner. The agency says what it owes

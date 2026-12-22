@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // keyedVoice: a voice whose notes have keys (fsttm-live Dialogue.NoteKey, Withdraw).

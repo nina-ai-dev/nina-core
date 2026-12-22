@@ -6,7 +6,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // With her rules (ontology/behavior/reach over behavior/pick, composed in her director): a word to a person with no

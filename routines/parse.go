@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/timers"
+	"github.com/nina-ai-dev/nina-core/timers"
 )
 
 // parse reads a routine from a request's slots (the card's: intent.yaml), and says what it names that is not

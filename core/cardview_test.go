@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // Her cards as read (choice-cards s-eeceac6b): a which-one opened is one view, its question and options in plain words

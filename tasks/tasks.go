@@ -27,9 +27,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/display"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/safehttp"
+	"github.com/nina-ai-dev/nina-core/display"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/safehttp"
 	"github.com/sky-valley/pi/agent"
 	"github.com/sky-valley/pi/ai"
 	_ "github.com/sky-valley/pi/ai/providers" // the providers register themselves

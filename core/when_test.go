@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // An alarm without its when is refused and nothing is set, and the person's words do not turn it into one that comes

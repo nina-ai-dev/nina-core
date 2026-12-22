@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/safehttp"
+	"github.com/nina-ai-dev/nina-core/safehttp"
 )
 
 // notForTasks: words in a model's name that say it is not a text model for her tasks.

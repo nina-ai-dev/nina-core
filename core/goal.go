@@ -12,7 +12,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // A person's goal for a room's air ("make it 21 in the bedroom") is the comfort card's AIM. Its rules say whether

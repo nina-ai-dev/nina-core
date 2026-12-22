@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // "Cancel all the timers." said as a withdrawal, the timers set before she started again and still running (Pocket

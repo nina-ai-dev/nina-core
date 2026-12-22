@@ -7,7 +7,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A reading of her world goes into her questions only when her ontology declares it (gate.go World, loop.go knownOnly;

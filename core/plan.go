@@ -15,8 +15,8 @@ import (
 	"sync"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // openPlanner loads the sandbox built beside the ontology (its plan unit's build/: one image). No ontology, no

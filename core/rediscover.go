@@ -12,7 +12,7 @@ import (
 	stdlog "log"
 	"strings"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // discovered tells the world each provider's home (fresh: each asked again now) and says what changed.

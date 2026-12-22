@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // TestTheTraceAndTheScripts: the trace is the log's story across domains (a request, the rules'
@@ -23,7 +23,7 @@ func TestTheTraceAndTheScripts(t *testing.T) {
 	L.Append(101, "tick", "tick-relay", "", "", map[string]any{"what": "goal", "domain": "music", "kind": "scene_music"}, 1)
 	L.Append(102, "reasoning", "event", "music", "", map[string]string{"line": "music noticed: Good night: the music fades to a whisper."}, 1)
 	var got string
-	x := &Explainer{Log: L, Root: "../catalog", Now: func() float64 { return 200 },
+	x := &Explainer{Log: L, Root: "../testdata/catalog", Now: func() float64 { return 200 },
 		Ask: func(_ context.Context, sys, prompt string) (string, error) {
 			got = sys + "\n" + prompt
 			return "because", nil

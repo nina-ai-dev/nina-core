@@ -7,7 +7,7 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
-	"github.com/nina-ai-dev/nina-live/world"
+	"github.com/nina-ai-dev/nina-core/world"
 )
 
 // The tests' home (nina-split 2c and step 3): her world's domain is the product's, and these tests are the common

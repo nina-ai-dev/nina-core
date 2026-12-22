@@ -11,7 +11,7 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // unreadHome: a member home whose map is changed first (the lights, the radars), and the person's wish for light, said

@@ -2,7 +2,7 @@ package core
 
 import (
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/rigenv"
+	"github.com/nina-ai-dev/nina-core/rigenv"
 	"github.com/sky-valley/pi/ai/providers"
 	"os"
 	"os/exec"
@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // Step 3 (rules-run-on, steps/step3-design.md): her real director keeps only the pursuit unit's own predicates (and
@@ -56,7 +56,7 @@ type wishPlace struct{ root, ontology, log string }
 // experiment's fixture-lasting: a lasting way, which her tables do not give).
 func wishCatalog(t *testing.T, facts ...string) wishPlace {
 	t.Helper()
-	src, err := filepath.Abs("../catalog")
+	src, err := filepath.Abs("../testdata/catalog")
 	if err != nil {
 		t.Fatal(err)
 	}

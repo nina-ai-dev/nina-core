@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // waking is a voice that wakes and sleeps, and publishes her events as the dialogue does (synchronously).

@@ -1,18 +1,16 @@
-// Package seam names the common set: the part of nina-live that becomes nina-core (nina-split, s-06574e47; the
-// user, 2026-12-22: "lift common parts in nina-core (new repo) and maintain two separate implementations, nina-car
-// and nina-live"). nina-core is Apache-2.0 because nina-car (Apache-2.0) builds on it, and nina-live (GPL-3.0) pins
-// it. Its tests are the guards that keep the set extractable:
+// Package seam names nina-core's packages: the common part of Nina, lifted out of nina-live (nina-split, s-06574e47;
+// the user, 2026-12-22: "lift common parts in nina-core (new repo) and maintain two separate implementations, nina-car
+// and nina-live"). nina-core is Apache-2.0: nina-car (Apache-2.0) builds on it, and nina-live (GPL-3.0) pins it. Its
+// tests are the guards that keep it common:
 //
-//   - it is closed: what it imports from nina-live is in the set;
-//   - it holds no home or Home Assistant types, plugin host, marketplace, HTTP panel or messaging (wire/): those stay
-//     in nina-live;
+//   - it is closed: every package of the module is in the set, and it imports neither product (nina-live, nina-car);
+//   - it holds no home or Home Assistant types, plugin host, marketplace, HTTP panel or messaging: a product's world
+//     comes to it as a domain (world.Domain), built by the product;
+//   - its tests import only the set (they bring their own home: core's testHome);
 //   - no module it is built from carries a GPL, LGPL or AGPL licence.
-//
-// Until the semantic world has a domain-neutral event (step 2), the home types are allowed only where they are used
-// today (homeTypesAt in the test), and that list may only shrink.
 package seam
 
-// Packages are the set's Go packages, as directories of nina-live.
+// Packages are the set's Go packages, as directories of the module.
 var Packages = []string{
 	"agenda",
 	"cognition",

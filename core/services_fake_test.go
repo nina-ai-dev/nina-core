@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-core/agenda"
 )
 
 // The tests' backends for the agenda and the music: a service call's vocabulary (the home's, as the Home Assistant

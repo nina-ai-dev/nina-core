@@ -10,8 +10,8 @@ import (
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
-	"github.com/nina-ai-dev/nina-live/held"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/held"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A journey held through her tool (nina-narratives ontology/fields/travel.yaml watch:, nina-live held/): its

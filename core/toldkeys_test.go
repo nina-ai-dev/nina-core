@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // X2's one migration (s-30d5fdc4): a store whose three told relations are under their old keys keeps each statement

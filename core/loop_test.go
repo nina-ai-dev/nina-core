@@ -12,8 +12,8 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // The loop (core/loop.go): what is said of the world is lifted to her rules, stands, and is answered across units.

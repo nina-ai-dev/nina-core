@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/persona"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/persona"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // heldMood: a light that holds the home in a mood.
@@ -23,7 +23,7 @@ func (h heldMood) MoodNow() string            { return h.m }
 // and wake, as her catalog ships it). CONTROLS: a mood with no row (calm) is no activity, nor none; a mood given a row
 // is one, with no word of it in her code.
 func TestAMoodOfTheHomeIsAnActivityWhereHerTemperamentHasItsRow(t *testing.T) {
-	c, err := persona.Load("../catalog/persona.yaml")
+	c, err := persona.Load("../testdata/catalog/persona.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

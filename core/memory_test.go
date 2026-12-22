@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/music"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/music"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 func TestTheRecallQueryIsTheKeyWords(t *testing.T) {

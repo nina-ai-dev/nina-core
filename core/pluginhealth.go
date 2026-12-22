@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // Plugin health (docs/design/plugin-health.md; the user, 2026-12-11: "if Tuya is not logged in, or a source is not

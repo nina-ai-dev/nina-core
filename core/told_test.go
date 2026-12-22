@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // What a person tells her about somebody is kept by the world when her rules took it: who is here, their part here

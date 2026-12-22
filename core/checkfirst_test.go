@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/agenda"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/agenda"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // checkedCal: herCal whose backend can say, doing nothing, what a removal would do (agenda.EventChecker).

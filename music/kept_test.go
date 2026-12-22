@@ -6,7 +6,7 @@ import (
 	"time"
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
-	"github.com/nina-ai-dev/nina-live/taste"
+	"github.com/nina-ai-dev/nina-core/taste"
 )
 
 // counted is a taste that counts its selections; revised says whether it tells its revision.

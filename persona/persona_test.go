@@ -9,7 +9,7 @@ import (
 )
 
 func load(t *testing.T) *Config {
-	c, err := Load("../catalog/persona.yaml")
+	c, err := Load("../testdata/catalog/persona.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestYear(t *testing.T) {
 // every mood but sleep, a remark to somebody who stays in the sociable ones. CONTROLS: an occasion with no threshold
 // and a mood she has not are held back by nothing.
 func TestHerMoodDecidesHowFarSheEngages(t *testing.T) {
-	c, err := Load("../catalog/persona.yaml")
+	c, err := Load("../testdata/catalog/persona.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

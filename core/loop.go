@@ -38,9 +38,9 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
 	"gopkg.in/yaml.v3"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
-	"github.com/nina-ai-dev/nina-live/view"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
+	"github.com/nina-ai-dev/nina-core/view"
 )
 
 // How long what was lifted stands, in seconds: a person's word about a level, what they say is going on, what is

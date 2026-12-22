@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // TestWhatWasOnlyMentionedIsNotDone: with the ontology's gate, a card's call is done only when the turn it rides on

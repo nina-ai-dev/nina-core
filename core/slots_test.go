@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // The rules name fixed slots, one image for every home (the user, 2026-11-29: discover the apartment): the map binds

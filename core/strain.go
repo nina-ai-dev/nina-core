@@ -5,7 +5,7 @@ import (
 
 	"sync"
 
-	"github.com/nina-ai-dev/nina-live/strain"
+	"github.com/nina-ai-dev/nina-core/strain"
 )
 
 // Strain is an API error of one of her services (source: mind, voice, ears, search) read as

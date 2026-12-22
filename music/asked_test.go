@@ -9,7 +9,7 @@ import (
 	"time"
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
-	"github.com/nina-ai-dev/nina-live/taste"
+	"github.com/nina-ai-dev/nina-core/taste"
 )
 
 // jazzFive: five jazz stations as the directory gives them, the one her taste would explore first (the smallest id)

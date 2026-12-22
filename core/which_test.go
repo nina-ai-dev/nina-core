@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // A tool's several as a card (core/which.go): the card is on her screens and the voice's, each option the tool's

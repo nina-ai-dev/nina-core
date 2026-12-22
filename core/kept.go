@@ -9,9 +9,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/nina-ai-dev/nina-live/agenda"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-core/agenda"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // keptNotNamed: a kept thing is done, put off or asked again only on the person's words that name it, or right after

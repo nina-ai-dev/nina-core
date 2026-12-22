@@ -10,9 +10,9 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
-	"github.com/nina-ai-dev/nina-live/timers"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
+	"github.com/nina-ai-dev/nina-core/timers"
 )
 
 // B (choice-cards, the user: "wherever her rules hold a call for consent, the same confirm card opens at the hold"):

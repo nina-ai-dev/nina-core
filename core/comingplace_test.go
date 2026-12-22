@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // Something coming, said of no place, is where her rules place it (influence placed_outside, placed_here): a

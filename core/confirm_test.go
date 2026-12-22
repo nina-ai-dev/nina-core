@@ -9,7 +9,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A call held for a person's yes (her trust model: nina-narratives ontology/security) goes only when her rules release

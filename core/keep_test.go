@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/rigenv"
+	"github.com/nina-ai-dev/nina-core/rigenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
-	"github.com/nina-ai-dev/nina-live/world"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
+	"github.com/nina-ai-dev/nina-core/world"
 )
 
 // keptRig: a rig with her ontology's gate on the log at path, rules.keep on or off.
@@ -177,7 +177,7 @@ func TestAReadingsQuestionIsWrittenWithTheReadings(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer L.Close()
-		root, _ := filepath.Abs("../catalog")
+		root, _ := filepath.Abs("../testdata/catalog")
 		W, _, err := world.Open(context.Background(), L, world.Config{Map: filepath.Join(root, "world", "home.map.json"), Params: testParams(), New: testHomeAt(filepath.Join(root, "world", "home.map.json")), Code: "test", HoldMost: hold})
 		if err != nil {
 			t.Fatal(err)
@@ -330,7 +330,7 @@ func TestHerHostsStepsAreCapped(t *testing.T) {
 // itself a switch (metishome Options.Keeps; nina-controller, rules-run-on step 3). With the switch on, a wish's
 // pursuing(..) is held after its question (its cause known: it stays open); CONTROL: off, the same file and the same question keep none of it.
 func TestHerDirectorsDeclarationNeedsTheSwitch(t *testing.T) {
-	src, err := filepath.Abs("../catalog")
+	src, err := filepath.Abs("../testdata/catalog")
 	if err != nil {
 		t.Fatal(err)
 	}

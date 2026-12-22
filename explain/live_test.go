@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // TestANarrationOnTheModel: NINA_LIVE_API=1: the explainer on the backend's model (OpenRouter's
@@ -32,7 +32,7 @@ func TestANarrationOnTheModel(t *testing.T) {
 	L.Append(301, "tick", "tick-relay", "", "", map[string]any{"what": "goal", "domain": "air", "kind": "scene_air"}, 1)
 	L.Append(303, "reasoning", "result", "air", "", map[string]string{"line": "air refused: I can't put the lab ventilation in night mode yet: it has not confirmed whether it runs."}, 1)
 	persona, _ := os.ReadFile("../personas/nina/persona.md")
-	x := &Explainer{Log: L, Root: "../catalog", Ask: r.Ask, Persona: string(persona), Now: func() float64 { return 400 }}
+	x := &Explainer{Log: L, Root: "../testdata/catalog", Ask: r.Ask, Persona: string(persona), Now: func() float64 { return 400 }}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	t0 := time.Now()

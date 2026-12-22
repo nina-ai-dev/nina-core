@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/music"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/music"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // The radio through her rules while the person and she talk (the maintainer, 2026-12-05): her name stops it (the

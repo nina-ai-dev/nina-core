@@ -8,7 +8,7 @@ import (
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
-	"github.com/nina-ai-dev/nina-live/taste"
+	"github.com/nina-ai-dev/nina-core/taste"
 )
 
 // The light's own state as her rules read it: her world's reading when it knows (lit: going; not: still), whatever

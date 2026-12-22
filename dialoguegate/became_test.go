@@ -27,7 +27,9 @@ func TestARefusalOnASpentTurnWaitsForWhatBecameOfIt(t *testing.T) {
 	g.Spend("")
 	go func() { time.Sleep(30 * time.Millisecond); g.Observe(map[string]any{"ev": "program_sleep"}) }()
 	done := make(chan map[string]any, 1)
-	go func() { done <- g.Wrap("home_timers", func(context.Context, map[string]any) map[string]any { return nil })(context.Background(), map[string]any{"intent": "CANCEL", "act": "request", "evidence": "Yes."}) }()
+	go func() {
+		done <- g.Wrap("home_timers", func(context.Context, map[string]any) map[string]any { return nil })(context.Background(), map[string]any{"intent": "CANCEL", "act": "request", "evidence": "Yes."})
+	}()
 	select {
 	case r := <-done:
 		if r[AnswerField] != nil {

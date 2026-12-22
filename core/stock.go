@@ -34,7 +34,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
-	"github.com/nina-ai-dev/nina-live/taste"
+	"github.com/nina-ai-dev/nina-core/taste"
 )
 
 // StockSpec: one plugin's stock: entry (its ontology.yaml): the supply it reads, by which tool, in which list.

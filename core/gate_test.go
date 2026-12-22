@@ -3,7 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
-	"github.com/nina-ai-dev/nina-live/rigenv"
+	"github.com/nina-ai-dev/nina-core/rigenv"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	"github.com/nina-ai-dev/nina-live/habits"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/music"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/habits"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/music"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 var rigOntologyDir *string // a test's own; nil: the environment's
@@ -28,7 +28,7 @@ func rigOntology() string {
 		return d
 	}
 	// a rig whose catalog is a copy has no ontology beside it: the one beside the real catalog's domains
-	if d, err := filepath.EvalSymlinks("../catalog/domains"); err == nil {
+	if d, err := filepath.EvalSymlinks("../testdata/catalog/domains"); err == nil {
 		if o := filepath.Join(filepath.Dir(d), "ontology"); fileExists(filepath.Join(o, "ontology.llp")) {
 			return o
 		}
@@ -41,7 +41,7 @@ func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 // ontologyDir is the ontology beside the catalog's domains (nina-narratives), or the test is skipped.
 func ontologyDir(t *testing.T) string {
 	t.Helper()
-	d, err := filepath.EvalSymlinks("../catalog/domains")
+	d, err := filepath.EvalSymlinks("../testdata/catalog/domains")
 	if err == nil {
 		d = filepath.Join(filepath.Dir(d), "ontology")
 		_, err = os.Stat(filepath.Join(d, "ontology.llp"))

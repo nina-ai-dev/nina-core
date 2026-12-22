@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // ONE SENTENCE, TWO CALLS (finding 6, rules-run-on step 4): "It's damp in here; I'd like it drier." Her voice calls

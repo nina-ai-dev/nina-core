@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // Whether a turn asks her to note it is her agency's (adhoc-to-rules A10: note or end on a statement, with the turn's

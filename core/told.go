@@ -13,7 +13,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 
-	"github.com/nina-ai-dev/nina-live/display"
+	"github.com/nina-ai-dev/nina-core/display"
 )
 
 // What a person tells her about somebody ("I'm Ana", "I am the administrator", "Ana is away") is the told card's

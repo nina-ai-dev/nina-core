@@ -9,9 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/nina-ai-dev/nina-live/held"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/held"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // Things held for the person (held/): a provider's adapter lets her hold a thing of a class (its watch: section,

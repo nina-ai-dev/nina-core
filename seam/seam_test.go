@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const self = "github.com/nina-ai-dev/nina-live/"
+const self = "github.com/nina-ai-dev/nina-core/"
 
 // homeTypes is the semantic world's home domain: Home Assistant's states as the world's input. Step 2 gives the world a
 // domain-neutral event and makes home one domain of it; until then the home types stay only where they are used now.
@@ -42,8 +42,10 @@ var stays = map[string]string{
 
 // foreign are modules the set must never be built from, by path prefix, with why.
 var foreign = map[string]string{
-	"go.mau.fi/":                    "messaging's modules (GPL) stay in nina-live",
-	"github.com/tetratelabs/wazero": "the plugin host's runtime stays in nina-live",
+	"github.com/nina-ai-dev/nina-live": "nina-core is the common part: it never imports a product (nina-live pins it)",
+	"github.com/nina-ai-dev/nina-car":  "nina-core is the common part: it never imports a product (nina-car pins it)",
+	"go.mau.fi/":                       "messaging's modules (GPL) stay in nina-live",
+	"github.com/tetratelabs/wazero":    "the plugin host's runtime stays in nina-live",
 }
 
 type module struct {
@@ -356,5 +358,47 @@ func TestAGPLLicenceIsToldFromPermissiveOnes(t *testing.T) {
 		if gpl(text) {
 			t.Errorf("%q was told as a GPL", text)
 		}
+	}
+}
+
+// Every package of the module is in the set: a package the set does not name is a product's that crept in, or a new
+// common one to add to Packages.
+func TestEveryPackageOfTheModuleIsInTheSet(t *testing.T) {
+	set := map[string]bool{}
+	for _, p := range Packages {
+		set[p] = true
+	}
+	err := filepath.WalkDir("..", func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) && p != ".." {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(p, ".go") {
+			return nil
+		}
+		rel, _ := filepath.Rel("..", filepath.Dir(p))
+		top := strings.SplitN(filepath.ToSlash(rel), "/", 2)[0]
+		if !set[top] {
+			t.Errorf("%s: its directory %s is not in seam.Packages", p, top)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAProductsImportIsRefused(t *testing.T) {
+	set := map[string]bool{self + "core": true}
+	pkgs := []pkg{{ImportPath: self + "core", Imports: []string{"github.com/nina-ai-dev/nina-live/homedomain", "fmt"},
+		TestImports: []string{"github.com/nina-ai-dev/nina-car/cabin"}}}
+	found, _ := breaches(pkgs, set, nil)
+	if len(found) != 1 || !strings.Contains(found[0], "nina-live") {
+		t.Fatalf("found %q, want the import of nina-live", found)
+	}
+	if tf := testBreaches(pkgs, set); len(tf) != 1 || !strings.Contains(tf[0], "nina-car") {
+		t.Fatalf("found %q, want the test's import of nina-car", tf)
 	}
 }

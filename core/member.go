@@ -38,10 +38,10 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/strain"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/strain"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // DefaultSpans: the minutes of each span her rules name (behavior/pursuit facts.llp shows_within), when rules.spans

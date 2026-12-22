@@ -9,7 +9,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // A plugin's own tool as a deed (nina-narratives methodology/ONTOLOGY-FIRST.md, step 4): its adapter says which deed

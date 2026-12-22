@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // A card's options as her voice says them and the dialogue gate hears them (SpokenForms; choice-cards explore run 1):

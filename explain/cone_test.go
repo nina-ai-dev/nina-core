@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // a log: a light's request and rule (row 7 of run R1, logged at a different log seq), an unrelated air rule in the
@@ -44,7 +44,7 @@ func scripts(d string) string {
 }
 
 func coneX(L *nlog.Log, got *string) *Explainer {
-	return &Explainer{Log: L, Root: "../catalog", Rules: scripts, Now: func() float64 { return 101 },
+	return &Explainer{Log: L, Root: "../testdata/catalog", Rules: scripts, Now: func() float64 { return 101 },
 		Ask: func(_ context.Context, sys, prompt string) (string, error) { *got = prompt; return "ok", nil }}
 }
 

@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // a voice that keeps what she tells her screens

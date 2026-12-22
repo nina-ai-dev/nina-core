@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // The bound on her model's credit is her rules' alone (ontology/pursuit not_on_a_guess: guessed): a deed they held

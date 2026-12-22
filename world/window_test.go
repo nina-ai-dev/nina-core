@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // Review of rules-run-on step 1 (claudia): a question her director answers while a snapshot is being written (questions

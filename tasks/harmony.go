@@ -34,7 +34,7 @@ import (
 
 	"github.com/sky-valley/pi/ai"
 
-	"github.com/nina-ai-dev/nina-live/safehttp"
+	"github.com/nina-ai-dev/nina-core/safehttp"
 )
 
 // ollamaAPI: pi's api for a local model at Ollama (modelOf). openaiAPI: the api it hands a non-harmony model to.

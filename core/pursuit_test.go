@@ -5,12 +5,12 @@ import (
 	"errors"
 
 	"context"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A smoke test of the recursion's wiring against the real rules (ontology/pursuit): a question taken up with its

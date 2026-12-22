@@ -21,7 +21,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	"github.com/nina-ai-dev/nina-live/world"
+	"github.com/nina-ai-dev/nina-core/world"
 )
 
 type keeping struct {

@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/rigenv"
+	"github.com/nina-ai-dev/nina-core/rigenv"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,16 +24,16 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
-	"github.com/nina-ai-dev/nina-live/agenda"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/held"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/music"
-	"github.com/nina-ai-dev/nina-live/routines"
-	"github.com/nina-ai-dev/nina-live/tasks"
-	"github.com/nina-ai-dev/nina-live/taste"
-	"github.com/nina-ai-dev/nina-live/timers"
-	"github.com/nina-ai-dev/nina-live/world"
+	"github.com/nina-ai-dev/nina-core/agenda"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/held"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/music"
+	"github.com/nina-ai-dev/nina-core/routines"
+	"github.com/nina-ai-dev/nina-core/tasks"
+	"github.com/nina-ai-dev/nina-core/taste"
+	"github.com/nina-ai-dev/nina-core/timers"
+	"github.com/nina-ai-dev/nina-core/world"
 	"github.com/sky-valley/pi/ai"
 	"github.com/sky-valley/pi/ai/providers"
 	"gopkg.in/yaml.v3"
@@ -98,7 +98,7 @@ var (
 	rigMusic *music.Host
 	rigLog   string
 	rigBeat  time.Duration // the next rig's beat (zero: 100 ms)
-	rigRoot  string        // a catalog other than ../catalog (the live workspace's: cognition_test.go)
+	rigRoot  string        // a catalog other than ../testdata/catalog (the live workspace's: cognition_test.go)
 	rigMap   string        // a synthetic map for a fixture with reachable devices
 	// rigRoutines: the next rig keeps her character's daily routines (wake 07:00, sleep 22:00). Off by default: they
 	// fire on the wall clock, and a run across 07:00 had the wake mood switch the bedroom light inside whichever test
@@ -118,7 +118,7 @@ type rig struct {
 
 func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	rigenv.Metisc(t)
-	root, _ := filepath.Abs("../catalog")
+	root, _ := filepath.Abs("../testdata/catalog")
 	if rigRoot != "" {
 		root = rigRoot
 	}
@@ -435,7 +435,7 @@ func TestTheCoresLogRebuildsItsWorld(t *testing.T) {
 	if after["world/settle"] != 0 || after["world/snapshot"] != 1 || after["task/done"] != kinds["task/done"] {
 		t.Fatalf("after the stop's snapshot: %v", after)
 	}
-	root, _ := filepath.Abs("../catalog")
+	root, _ := filepath.Abs("../testdata/catalog")
 	var members []world.Member
 	for _, p := range r.k.Cfg.Packages {
 		members = append(members, world.Member{Name: p, Manifest: filepath.Join(root, "domains", p, "domain.yaml")})
@@ -557,7 +557,7 @@ func TestATimerOutlivesARestart(t *testing.T) {
 	homeCall(t, r.k, "home_timers", map[string]any{"intent": "SET", "minutes": 30, "subject": "the oven"})
 	r.stop()
 	time.Sleep(300 * time.Millisecond)
-	root, _ := filepath.Abs("../catalog")
+	root, _ := filepath.Abs("../testdata/catalog")
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	k, err := Open(ctx, withHome(Config{Log: r.k.Log, Root: root, Metisc: os.Getenv("METISC"), Composed: true, Device: device{&r.k}, Code: "test"}))
@@ -1359,7 +1359,7 @@ func TestHerMemoryComesBeforeEachRequest(t *testing.T) {
 			{now - 3*86400, "fact", "the person asked me to remember: the plumber comes on Fridays"},
 			{now - 86400, "heard", "can the plumber also look at the kitchen tap"},
 			{now - 3600, "typed", "invite kit.ora@exampel.test to the plumber visit"}, // a misheard address: never recalled
-			{now - 2, "heard", "when is the plumber coming"},                         // the turn itself
+			{now - 2, "heard", "when is the plumber coming"},                          // the turn itself
 		} {
 			ev, err := r.k.Log.Append(e.at, "dialog", e.kind, "", "", map[string]any{"text": e.text}, 1)
 			if err != nil {

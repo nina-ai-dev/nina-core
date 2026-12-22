@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/nina-ai-dev/nina-live/world"
+	"github.com/nina-ai-dev/nina-core/world"
 )
 
 const (

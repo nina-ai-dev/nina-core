@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // "I've just started cooking pasta" set a timer; "no timer needed" is a withdrawal, and her voice names the deed

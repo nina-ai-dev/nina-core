@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 type fakeWA struct{ links, unlinks, refreshes int }
