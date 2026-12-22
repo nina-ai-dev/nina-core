@@ -1,4 +1,5 @@
-# nina-core's tests on every push: Go tests with fakes, no LLM. They build the test catalog's composition image
+# SCRATCH BRANCH ci-flake-wish (s-0fb95164, never merged): one test's failure rate on main and on roles/seats,
+# alternating on the same runner. Was: nina-core's tests on every push: Go tests with fakes, no LLM. They build the test catalog's composition image
 # (testdata/catalog/domains links to ../../../nina-narratives/devices, which links into the plugins' repositories) and
 # run the rules through the C++ runtime (cgo).
 name: ci
@@ -20,15 +21,20 @@ env:
   PIN_METIS_LANG: ff9f8af65408ac86c07d464e632c35f1d78cc15f   # metisc and libmetis_rt (as nina-live's)
 
 jobs:
-  test:
+  rate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [plain, race, onecpu]
     steps:
       - uses: actions/checkout@v4
-        with: {path: nina-core}
+        with: {ref: deaa2b9a, path: nina-core-main}
+      - uses: actions/checkout@v4
+        with: {ref: 148b4c0, path: nina-core-branch, fetch-depth: 0}
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-narratives, ref: main, path: nina-narratives}
-      # nina-narratives devices/<pkg> links ../../<plugin>/domains/<pkg>
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-household-plugin, ref: main, path: nina-household-plugin}
       - uses: actions/checkout@v4
@@ -40,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: metis-lang-dev/metis-lang, ref: '${{ env.PIN_METIS_LANG }}', path: perotheia-packages/metis-lang}
       - uses: actions/setup-go@v5
-        with: {go-version-file: nina-core/go.mod, cache-dependency-path: nina-core/go.sum}
+        with: {go-version-file: nina-core-main/go.mod, cache-dependency-path: nina-core-main/go.sum}
       - name: metisc, kept between runs (by the pinned metis-lang)
         id: metisc
         uses: actions/cache@v4
@@ -50,15 +56,30 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ocaml-nox
           make -s -C perotheia-packages/metis-lang/src metisc
-      - name: build (the test catalog's image against its golden)
-        working-directory: nina-core
+      - name: build both
         env: {GOWORK: 'off', METIS_LANG_DIR: '${{ github.workspace }}/perotheia-packages/metis-lang'}
-        run: ./build.sh
-      - name: vet
-        working-directory: nina-core
-        env: {GOWORK: 'off', METIS_LANG_DIR: '${{ github.workspace }}/perotheia-packages/metis-lang'}
-        run: ./build.sh vet ./...
-      - name: test
-        working-directory: nina-core
-        env: {GOWORK: 'off', METIS_LANG_DIR: '${{ github.workspace }}/perotheia-packages/metis-lang'}
-        run: ./build.sh test -count=1 ./...
+        run: |
+          (cd nina-core-main && git log --oneline -1 && ./build.sh)
+          (cd nina-core-branch && git log --oneline -1 && ./build.sh)
+      - name: the rate, alternating main and the branch
+        env: {GOWORK: 'off', METIS_LANG_DIR: '${{ github.workspace }}/perotheia-packages/metis-lang', MODE: '${{ matrix.mode }}'}
+        run: |
+          T='^TestAWishsDeedIsCarriedAndTheWorldAnswers$'
+          case $MODE in
+            plain)  ROUNDS=10; N=25; PRE=""; EXTRA="" ;;
+            race)   ROUNDS=6;  N=10; PRE=""; EXTRA="-race" ;;
+            onecpu) ROUNDS=10; N=25; PRE="taskset -c 0"; EXTRA="" ;;
+          esac
+          for r in $(seq $ROUNDS); do
+            for w in main branch; do
+              (cd nina-core-$w && $PRE ./build.sh test $EXTRA -run "$T" -count=$N -v ./core > ../out-$w-$r.log 2>&1 || true)
+            done
+          done
+          for w in main branch; do
+            p=$(cat out-$w-*.log | grep -c -- '--- PASS: TestAWishsDeedIsCarriedAndTheWorldAnswers' || true)
+            f=$(cat out-$w-*.log | grep -c -- '--- FAIL: TestAWishsDeedIsCarriedAndTheWorldAnswers' || true)
+            k=$(cat out-$w-*.log | grep -c -- '--- SKIP: TestAWishsDeedIsCarriedAndTheWorldAnswers' || true)
+            echo "RATE $MODE $w pass=$p fail=$f skip=$k" | tee -a "$GITHUB_STEP_SUMMARY"
+            cat out-$w-*.log | grep -A3 -- '--- FAIL: TestAWish' | grep 'member_test.go' | sort | uniq -c | head -5
+          done
+          cat out-*.log | grep -m3 -E '^(panic|WARNING: DATA RACE)' || true
