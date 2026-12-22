@@ -26,8 +26,8 @@ func TestAWordStandsUntilTheReadingMovesAfterIt(t *testing.T) {
 	}
 	var m map[string]any
 	json.Unmarshal(b, &m)
-	m["thermometers"] = map[string]any{"r4": map[string]any{"temperature": "sensor.kitchen_echo_dot_temperature",
-		"humidity": "sensor.kitchen_echo_dot_humidity"}}
+	m["thermometers"] = map[string]any{"r4": map[string]any{"temperature": "sensor.test_kitchen_temperature",
+		"humidity": "sensor.test_kitchen_humidity"}}
 	b, _ = json.Marshal(m)
 	old := rigMap
 	rigMap = filepath.Join(t.TempDir(), "home.map.json")
@@ -43,7 +43,7 @@ func TestAWordStandsUntilTheReadingMovesAfterIt(t *testing.T) {
 	}
 	read := func(pct float64) {
 		if _, err := r.k.World.Apply(hev(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{
-			EntityID: "sensor.kitchen_echo_dot_humidity", State: strconv.FormatFloat(pct, 'f', 1, 64)}})); err != nil {
+			EntityID: "sensor.test_kitchen_humidity", State: strconv.FormatFloat(pct, 'f', 1, 64)}})); err != nil {
 			t.Fatal(err)
 		}
 		r.k.World.Flush()

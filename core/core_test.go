@@ -67,7 +67,7 @@ func (d device) Do(kind, role, op string, value any) bool {
 		if kind != "unit" || k == nil {
 			return
 		}
-		p := map[string]string{"u1": "bedroom_badriom", "u2": "lab"}[role]
+		p := map[string]string{"u1": "test_bath", "u2": "lab"}[role]
 		st := map[string]string{"on": "on", "off": "off"}[op]
 		if st == "" {
 			return
@@ -187,7 +187,7 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	}
 	r.k = k
 	k.SetVoice(r.v)
-	for _, p := range []string{"lab", "bedroom_badriom"} {
+	for _, p := range []string{"lab", "test_bath"} {
 		for _, e := range []string{"fan." + p + "_supply_fan", "fan." + p + "_extract_fan", "switch." + p + "_heater", "switch." + p + "_winter"} {
 			k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}}))
 		}

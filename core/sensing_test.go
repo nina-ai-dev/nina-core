@@ -38,7 +38,7 @@ func newPushRig(t *testing.T) *pushRig {
 }
 
 func (p *pushRig) reads(celsius float64) {
-	p.readsAt("sensor.kitchen_echo_dot_temperature", celsius)
+	p.readsAt("sensor.test_kitchen_temperature", celsius)
 }
 
 func (p *pushRig) readsAt(entity string, celsius float64) {
@@ -498,7 +498,7 @@ func TestHerOwnDeedActsInTheRoomWhoseReadingMoved(t *testing.T) {
 	p.k.Strain("mind", down)
 	p.k.Strain("voice", down)
 	for _, f := range []string{"supply", "extract"} { // the unit runs: its heater may be begun
-		p.k.World.Apply(hev(semhome.Event{At: p.at, Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}}))
+		p.k.World.Apply(hev(semhome.Event{At: p.at, Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.test_bath_" + f + "_fan", State: "on"}}))
 	}
 	for c := 14.0; c <= 16.0; c += 0.5 {
 		p.readsAt("sensor.test_bedroom_temperature", c)
@@ -562,8 +562,8 @@ func TestALevelThatMovesAfterARestartIsAnEdge(t *testing.T) {
 	}
 	var m map[string]any
 	json.Unmarshal(b, &m)
-	m["thermometers"] = map[string]any{"r4": map[string]any{"temperature": "sensor.kitchen_echo_dot_temperature",
-		"humidity": "sensor.kitchen_echo_dot_humidity"}}
+	m["thermometers"] = map[string]any{"r4": map[string]any{"temperature": "sensor.test_kitchen_temperature",
+		"humidity": "sensor.test_kitchen_humidity"}}
 	b, _ = json.Marshal(m)
 	old := rigMap
 	rigMap = filepath.Join(t.TempDir(), "home.map.json")
@@ -574,7 +574,7 @@ func TestALevelThatMovesAfterARestartIsAnEdge(t *testing.T) {
 	t.Setenv("METIS_HOME_MAP", rigMap)
 	rigLog, rigConfig = filepath.Join(t.TempDir(), "nina.db"), func(c *Config) { c.RulesKeep = true }
 	t.Cleanup(func() { rigLog, rigConfig = "", nil })
-	const rh = "sensor.kitchen_echo_dot_humidity"
+	const rh = "sensor.test_kitchen_humidity"
 	read := func(p *pushRig, pct float64) { // a reading every 2 s, settled each second
 		for _, e := range hevs([]semhome.Event{{At: p.at + 1, Kind: "settle"},
 			{At: p.at + 2, Kind: "ha_state", HA: &semhome.HAState{EntityID: rh, State: strconv.FormatFloat(pct, 'f', 1, 64)}},

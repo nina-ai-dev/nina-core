@@ -2,8 +2,8 @@
 {"t": 0, "ha": {"entity_id": "fan.lab_supply_fan", "state": "off"}}
 {"t": 0, "ha": {"entity_id": "fan.lab_extract_fan", "state": "off"}}
 {"t": 0, "ha": {"entity_id": "sensor.lab_outside_temperature", "state": "27.4"}}
-{"t": 0, "ha": {"entity_id": "fan.bedroom_badriom_supply_fan", "state": "on", "attributes": {"preset_mode": "night"}}}
-{"t": 0, "ha": {"entity_id": "fan.bedroom_badriom_extract_fan", "state": "on"}}
+{"t": 0, "ha": {"entity_id": "fan.test_bath_supply_fan", "state": "on", "attributes": {"preset_mode": "night"}}}
+{"t": 0, "ha": {"entity_id": "fan.test_bath_extract_fan", "state": "on"}}
 {"t": 0, "ha": {"entity_id": "sensor.lab_temperature", "state": "18.4"}}
 {"t": 0, "ha": {"entity_id": "binary_sensor.lab_presence", "state": "on"}}
 {"t": 0, "note": "the first get_states: the stopped lab unit's 27 °C is not the weather"}

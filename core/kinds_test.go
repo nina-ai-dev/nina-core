@@ -269,12 +269,12 @@ func TestAVentilationUnitKeepsItsAiringAndItsHeating(t *testing.T) {
 		t.Errorf("the bedroom's unit stopped, its heater off: %v, want both still", got)
 	}
 	for _, f := range []string{"supply", "extract"} {
-		state("fan.bedroom_badriom_"+f+"_fan", "on")
+		state("fan.test_bath_"+f+"_fan", "on")
 	}
 	if got := rows("r1"); !got["airing"] || got["heating"] {
 		t.Errorf("the bedroom's unit running: %v, want airing going on, heating still", got)
 	}
-	state("switch.bedroom_badriom_heater", "on")
+	state("switch.test_bath_heater", "on")
 	if got := rows("r1"); !got["airing"] || !got["heating"] {
 		t.Errorf("its heater on: %v, want both going on", got)
 	}

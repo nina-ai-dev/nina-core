@@ -91,7 +91,7 @@ func (h *memberHome) reads(t *testing.T, r *rig, entity string, v float64) {
 func (h *memberHome) cold(t *testing.T, r *rig) {
 	t.Helper()
 	for _, f := range []string{"supply", "extract"} {
-		r.k.World.Apply(hev(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}}))
+		r.k.World.Apply(hev(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.test_bath_" + f + "_fan", State: "on"}}))
 	}
 	for c := 21.0; c >= 15; c -= 1 {
 		h.reads(t, r, "sensor.test_bedroom_temperature", c)
@@ -466,7 +466,7 @@ func TestAWishsDeedThatIsSoAlreadyIsCarried(t *testing.T) {
 	h := newMemberHome(t)
 	r := h.open(t)
 	for _, f := range []string{"supply", "extract"} {
-		r.k.World.Apply(hev(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}}))
+		r.k.World.Apply(hev(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.test_bath_" + f + "_fan", State: "on"}}))
 	}
 	for _, v := range []float64{55, 70, 80, 82} {
 		h.reads(t, r, "sensor.test_bedroom_humidity", v)
@@ -811,7 +811,7 @@ func TestSoAlreadyIsWhatGoesOnNowNotAtTheLastBeat(t *testing.T) {
 	r.k.loop.going = map[string]string{} // her last beat looked before the fans went on
 	r.k.loop.mu.Unlock()
 	for _, f := range []string{"supply", "extract"} {
-		r.k.World.Apply(hev(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}}))
+		r.k.World.Apply(hev(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.test_bath_" + f + "_fan", State: "on"}}))
 	}
 	r.k.loop.mu.Lock()
 	_, seen := r.k.loop.going["airing"]

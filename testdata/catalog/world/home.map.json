@@ -49,7 +49,7 @@
     "bedroom fan",
     "bedroom recuperator"
    ],
-   "prefix": "bedroom_badriom"
+   "prefix": "test_bath"
   },
   "u2": {
    "room": "r2",
@@ -118,13 +118,13 @@
  "radar": {
   "r1": null,
   "r2": null,
-  "r4": "binary_sensor.kitchen_echo_dot_motion"
+  "r4": "binary_sensor.test_kitchen_motion"
  },
  "thermometers": {
   "r1": null,
   "r2": null,
   "r4": {
-   "temperature": "sensor.kitchen_echo_dot_temperature",
+   "temperature": "sensor.test_kitchen_temperature",
    "humidity": ""
   }
  },
