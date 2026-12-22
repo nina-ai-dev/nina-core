@@ -62,23 +62,23 @@ func TestASeatsRoleIsTheTablesAndAnUnknownPlaceIsAGuests(t *testing.T) {
 	}
 	k := &Core{}
 	k.HeardFrom("third")
-	if k.asksAs() != Owner || k.answersAs(ViaRoom, false) != "" || k.answererAtom(ConfirmYes, ViaRoom, false) != "" {
+	if k.asksAs() != Owner || k.answersAs(ViaRoom, false) != "" || k.answererAtom("open", "opening", ConfirmYes, ViaRoom, false) != "" {
 		t.Errorf("CONTROL: with no table she cannot tell people apart: asks as %s, answers as %q", k.asksAs(), k.answersAs(ViaRoom, false))
 	}
 	k.Cfg.Seats = s
-	if k.asksAs() != Guest || k.answererAtom(ConfirmYes, ViaRoom, false) != "answerer(guest)" {
-		t.Errorf("heard from the third: asks as %s, %s", k.asksAs(), k.answererAtom(ConfirmYes, ViaRoom, false))
+	if k.asksAs() != Guest || k.answererAtom("open", "opening", ConfirmYes, ViaRoom, false) != "answerer(open,opening,guest)" {
+		t.Errorf("heard from the third: asks as %s, %s", k.asksAs(), k.answererAtom("open", "opening", ConfirmYes, ViaRoom, false))
 	}
-	if got := k.answererAtom(ConfirmAlways, ViaRoom, true); got != "answerer(owner)" {
+	if got := k.answererAtom("open", "opening", ConfirmAlways, ViaRoom, true); got != "answerer(open,opening,owner)" {
 		t.Errorf("a tap is from her screens' seat: %s", got)
 	}
-	if got := k.answererAtom(ConfirmYes, ViaDirect, false); got != "answerer(owner)" {
+	if got := k.answererAtom("open", "opening", ConfirmYes, ViaDirect, false); got != "answerer(open,opening,owner)" {
 		t.Errorf("a known person's direct message keeps the owner's standing: %s", got)
 	}
-	if got := k.answererAtom(ConfirmYes, ViaModel, false); got != "answerer(guest)" {
+	if got := k.answererAtom("open", "opening", ConfirmYes, ViaModel, false); got != "answerer(open,opening,guest)" {
 		t.Errorf("her model's words get the speaker's role (the channel is mute in her rules): %s", got)
 	}
-	if got := k.answererAtom(ConfirmNo, ViaRoom, false); got != "" {
+	if got := k.answererAtom("open", "opening", ConfirmNo, ViaRoom, false); got != "" {
 		t.Errorf("a no is not guarded, nothing is told with it: %s", got)
 	}
 	k.HeardFrom("first")
@@ -134,7 +134,26 @@ func TestWhereSheTellsPeopleApartAYesCountsOnlyFromWhoMayGiveIt(t *testing.T) {
 	}
 	answered = nil
 
+	// A yes told with no role stays unreleased when, later, the owner's role comes with a yes to another question:
+	// the role names its question (and her host tells each answer with its own question, in one beat).
+	hold("c-first", "open", "opening")
+	if !r.k.ConfirmFrom(ViaRoom, "yes") || got() != "" {
+		t.Fatalf("a yes with no role told went through: %q", got())
+	}
 	r.k.Cfg.Seats = seats
+	hold("c-second", "pause", "play")
+	r.k.HeardFrom(front)
+	if !r.k.ConfirmFrom(ViaRoom, "yes") || got() != "c-second:yes" {
+		t.Fatalf("the owner's yes to the second question: answered %q, want only the second", got())
+	}
+	if ids := r.k.Asking(); len(ids) != 1 || ids[0] != "c-first" {
+		t.Fatalf("the first question after the second's yes: open %v, want it still held", ids)
+	}
+	if !r.k.ConfirmFrom(ViaRoom, "no") || got() != "c-second:yes c-first:no" {
+		t.Fatalf("closing the first: %q", got())
+	}
+	answered = nil
+
 	hold("c-1", "open", "opening")
 	for _, at := range []string{back, "", "a_place_the_table_does_not_have"} {
 		r.k.HeardFrom(at)

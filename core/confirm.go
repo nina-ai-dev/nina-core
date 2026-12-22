@@ -254,7 +254,7 @@ func (k *Core) answerConfirmAs(a *asking, choice, via string, tapped bool) strin
 	// the question is the host's to keep (her link hands each conclusion over): told again with its answer
 	atom := fmt.Sprintf("%s(%s,%s,%s)", edge, a.Deed, a.Class, via)
 	told := []string{a.question(), atom}
-	who := k.answererAtom(choice, via, tapped)
+	who := k.answererAtom(a.Deed, a.Class, choice, via, tapped)
 	if who != "" {
 		told = append(told, who)
 	}

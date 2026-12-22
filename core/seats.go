@@ -79,14 +79,15 @@ func (k *Core) answersAs(via string, tapped bool) string {
 	return k.spokenAs()
 }
 
-// answererAtom: her rules' reading of who answered, to tell with a yes or an always ("" where she does not tell people
-// apart, and with a no: a no is not guarded, anyone may say it).
-func (k *Core) answererAtom(choice, via string, tapped bool) string {
+// answererAtom: her rules' reading of who answered this question (its deed and class), to tell with a yes or an always
+// ("" where she does not tell people apart, and with a no: a no is not guarded, anyone may say it). The role names
+// its question: it lets through no yes but that question's.
+func (k *Core) answererAtom(deed, class, choice, via string, tapped bool) string {
 	if choice == ConfirmNo {
 		return ""
 	}
 	if r := k.answersAs(via, tapped); r != "" {
-		return fmt.Sprintf("answerer(%s)", r)
+		return fmt.Sprintf("answerer(%s,%s,%s)", deed, class, r)
 	}
 	return ""
 }
