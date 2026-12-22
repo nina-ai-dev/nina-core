@@ -3,10 +3,10 @@ module github.com/nina-ai-dev/nina-core
 go 1.26.0
 
 require (
-	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222100121-58afe6685759
-	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222100629-ed4ebfe8292d
+	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222140324-ac0e413fa2cd
+	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261222113418-6fa7ab862c86
-	github.com/nina-ai-dev/nina-home v0.0.0-20261222124614-b8c0f9e044fa
+	github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5
 	github.com/sky-valley/pi v1.6.32
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.63.0

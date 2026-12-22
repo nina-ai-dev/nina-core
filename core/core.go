@@ -92,7 +92,7 @@ type Config struct {
 	Quiet      func() bool
 	Root       string // the catalog (nina-live/catalog)
 	Metisc     string
-	Packages   []string // default metishome.Packages
+	Packages   []string // default metishome.DomainPackages: the domain's the product registered
 	Composed   bool
 	NoHome     bool // a binding with an unavailable image: voice and tasks without a home world or rules
 	// Escalate: a goal for the task runner goes through the escalate package's rules (the redesign's step 6:
@@ -322,7 +322,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		has = func(n string) bool { return slices.Contains(in, n) }
 	}
 	if len(c.Packages) == 0 {
-		for _, p := range metishome.Packages {
+		for _, p := range metishome.DomainPackages() { // the registered world's (a product imports its domain: nina-home)
 			if has(p) {
 				c.Packages = append(c.Packages, p)
 			}
