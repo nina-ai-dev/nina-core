@@ -30,9 +30,9 @@ jobs:
         mode: [plain, race, onecpu]
     steps:
       - uses: actions/checkout@v4
-        with: {ref: deaa2b9a, path: nina-core-main}
+        with: {ref: deaa2b992bb23aae95759621f795983484eb58ce, path: nina-core-main}
       - uses: actions/checkout@v4
-        with: {ref: 148b4c0, path: nina-core-branch, fetch-depth: 0}
+        with: {ref: 148b4c033554e3556e3bb55aa3e9b46331b5ad37, path: nina-core-branch}
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-narratives, ref: main, path: nina-narratives}
       - uses: actions/checkout@v4
