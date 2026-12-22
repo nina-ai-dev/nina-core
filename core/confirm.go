@@ -109,7 +109,11 @@ func (k *Core) HoldForConfirmation(h Held) string {
 	}
 	atoms = append(atoms, k.carAtoms()...) // in a car: and how may the question be put now
 	out, err := k.tellSecurity(atoms...)
-	k.confirmLog("asked", h, map[string]any{"told": atoms, "concluded": out, "error": errText(err)})
+	asked := map[string]any{"told": atoms, "concluded": out, "error": errText(err)}
+	if k.Cfg.Car != nil {
+		asked["car_source"] = k.carSource()
+	}
+	k.confirmLog("asked", h, asked)
 	k.putAs(out)
 	switch {
 	case err != nil || out == nil && k.gate == nil:

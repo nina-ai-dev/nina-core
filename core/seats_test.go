@@ -1,13 +1,18 @@
 package core
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/rigenv"
 	"github.com/nina-ai-dev/nina-core/tasks"
 )
@@ -50,6 +55,31 @@ func carCatalog(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+// answering: wait until her rules answer in this rig. In the first moments of a fresh rig on her personality's
+// composition (and so on the car's) a told edge can come back with nothing concluded: measured on her personality's
+// own image, a no left its question open in 3 to 4 of 30 fresh rigs, and in none of 30 after 400 ms. That is her
+// core's start, not these rules; until it is found, a test that reads what her rules conclude waits for them first.
+func answering(t *testing.T, r *rig) {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		id := "warm-" + strconv.Itoa(i)
+		st := r.k.HoldForConfirmation(Held{ID: id, Demander: "plugin", Plugin: "car", Tool: "car_do", Deed: "pause", Class: "play", What: "pause the play",
+			Answer: func(string) (string, error) { return "", nil }})
+		if st != "asked" {
+			t.Fatalf("warming up: a held call was %s", st)
+		}
+		r.k.ConfirmFrom(ViaRoom, "no")
+		if len(r.k.Asking()) == 0 {
+			return
+		}
+		r.k.confirm.mu.Lock() // her rules did not answer yet: the throwaway question is taken off, and asked again
+		r.k.confirm.open = nil
+		r.k.confirm.mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("her rules never answered a no in this rig")
 }
 
 // The table is the deployment's and her host only reads it: a position it has gives its role, any other a guest's.
@@ -105,6 +135,7 @@ func TestWhereSheTellsPeopleApartAYesCountsOnlyFromWhoMayGiveIt(t *testing.T) {
 	if r.k.gate == nil {
 		t.Fatal("her composition in a car opened without her rules")
 	}
+	answering(t, r)
 	const front, back = "place_one", "place_two" // invented positions: the table is a deployment's data
 	seats := &Seats{Roles: map[string]string{front: Owner}, Screen: front}
 	var answered []string
@@ -246,6 +277,7 @@ func TestInACarAQuestionIsShownOnlyWhileTheCarStands(t *testing.T) {
 	defer func() { rigRoot = "" }()
 	r := newRig(t, tasks.Mechanisms{})
 	const front = "place_one"
+	answering(t, r)
 	r.k.Cfg.Seats = &Seats{Roles: map[string]string{front: Owner}, Screen: front}
 	var answered []string
 	hold := func(id string) {
@@ -273,6 +305,7 @@ func TestInACarAQuestionIsShownOnlyWhileTheCarStands(t *testing.T) {
 
 	state := CarParked
 	r.k.Cfg.Car = func() string { return state }
+	r.k.Cfg.CarSource = "fixture" // a bench's stand-in, named as one
 	for _, tc := range []struct {
 		state string
 		want  int
@@ -304,6 +337,30 @@ func TestInACarAQuestionIsShownOnlyWhileTheCarStands(t *testing.T) {
 		if shown() != tc.want || views() != tc.want || len(r.k.Asking()) != 1 {
 			t.Fatalf("the car became %q: %d cards, %d views, want %d; open %v", tc.state, shown(), views(), tc.want, r.k.Asking())
 		}
+	}
+	// her log names the source with every state taken: a fixture's word is never read there as the platform's
+	var taken, named int
+	_ = r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		var d map[string]any
+		if json.Unmarshal(e.Data, &d) != nil {
+			return nil
+		}
+		switch {
+		case e.Kind == "car":
+			taken++
+			if d["source"] == "fixture" {
+				named++
+			}
+		case e.Kind == "asked" && d["car_source"] != nil:
+			taken++
+			if d["car_source"] == "fixture" {
+				named++
+			}
+		}
+		return nil
+	}, "confirm")
+	if taken < 14 || named != taken {
+		t.Fatalf("her log names the car's source in %d of %d states taken", named, taken)
 	}
 	// on the road it is still hers to ask and theirs to answer, in words: who may answer does not follow the car
 	answered = nil

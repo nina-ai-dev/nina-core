@@ -183,6 +183,9 @@ type Config struct {
 	// Car: she is in a car, and this is its state now, as her rules name it (car.go: parked, started, driving,
 	// state_unknown; the embedder's table maps its source's states to these). Nil: she is not in a car
 	Car func() string
+	// CarSource: the name of what Car reads (the platform's State Management, or a bench's or an emulator's fixture):
+	// written to her log with every state taken, so a fixture's word is never read there as the platform's
+	CarSource string
 }
 
 type Core struct {

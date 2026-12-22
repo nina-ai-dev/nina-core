@@ -21,6 +21,14 @@ func (k *Core) carNow() string {
 	return CarUnknown
 }
 
+// carSource: the name of the car's state's source for her log; one that is not named is said to be so.
+func (k *Core) carSource() string {
+	if k.Cfg.CarSource == "" {
+		return "unnamed"
+	}
+	return k.Cfg.CarSource
+}
+
 // carAtoms: with a held question, what her rules are told of the car and asked: how may it be put now. Nothing
 // outside a car.
 func (k *Core) carAtoms() []string {
@@ -58,7 +66,7 @@ func (k *Core) CarChanged() {
 	}
 	k.putAs(out)
 	if k.Log != nil {
-		k.Log.Append(k.Cfg.Now(), "confirm", "car", "", "", map[string]any{"car": k.carNow(), "concluded": out, "error": errText(err)}, 1)
+		k.Log.Append(k.Cfg.Now(), "confirm", "car", "", "", map[string]any{"car": k.carNow(), "source": k.carSource(), "concluded": out, "error": errText(err)}, 1)
 	}
 	k.publishConfirms()
 }
