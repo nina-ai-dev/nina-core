@@ -19,7 +19,14 @@ const CarryWait = 3 * time.Second
 
 // Carried is what became of a delegate's call: Status sent (the plugin took it; whether it happened comes later),
 // confirmed (it happened) or failed (it did not). Text: the plugin's words for it.
-type Carried struct{ Status, Text string }
+//
+// Later, for what is not known at the answer (sent, or an error): what became of it in the end, given once: confirmed
+// or failed. Closed with nothing given, it is never known, and stays noted as sent. Whoever returns it must give or
+// close it.
+type Carried struct {
+	Status, Text string
+	Later        <-chan Carried
+}
 
 // Delegate makes the call of a verb its rules let through. An error is an outcome not known: the call may have
 // arrived, and it is never made again for her.
@@ -69,11 +76,36 @@ func (k *Core) carryOut(own *ownRules, role, name, verb string, f ontolink.Frame
 	if err != nil { // not known: noted as sent, never as done and never as undone
 		k.packageLog("carry", map[string]any{"plugin": name, "verb": verb, "status": "unknown", "error": err.Error()})
 		settle("sent")
+		k.settleLater(name, verb, t, c.Later)
 		return deed("sent", "unknown"), "", nil
 	}
 	k.packageLog("carry", map[string]any{"plugin": name, "verb": verb, "status": c.Status, "text": c.Text})
 	settle(c.Status)
+	if c.Status == "sent" {
+		k.settleLater(name, verb, t, c.Later)
+	}
 	return deed(c.Status, ""), c.Text, nil
+}
+
+// settleLater: her director hears what became of a deed that was only sent, when its delegate knows. A plugin taken
+// away meanwhile took its tickets with it: then there is nothing to settle, and the link says so in her log.
+func (k *Core) settleLater(name, verb string, t ontolink.Ticket, later <-chan Carried) {
+	if later == nil {
+		return
+	}
+	go func() {
+		c, known := <-later
+		var err error
+		switch {
+		case known && c.Status == "confirmed":
+			k.hold(func() { err = k.gate.L.Confirmed(t) })
+		case known && c.Status == "failed":
+			k.hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: "failed"}) })
+		default:
+			c.Status = "unknown"
+		}
+		k.packageLog("carry-later", map[string]any{"plugin": name, "verb": verb, "status": c.Status, "text": c.Text, "error": errText(err)})
+	}()
 }
 
 func callDelegate(ctx context.Context, d Delegate, verb string, f ontolink.Frame) (c Carried, err error) {

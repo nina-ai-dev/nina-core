@@ -146,7 +146,7 @@ func (n *radioNode) made() string {
 }
 
 func says(status, text string) func(context.Context) (Carried, error) {
-	return func(context.Context) (Carried, error) { return Carried{status, text}, nil }
+	return func(context.Context) (Carried, error) { return Carried{Status: status, Text: text}, nil }
 }
 
 func radio(t *testing.T, k *Core, n *radioNode) PluginPackage {
@@ -231,7 +231,7 @@ func TestASlowDelegateHoldsNobody(t *testing.T) {
 func TestAPackageIsTakenAwayWhileItsCallIsOut(t *testing.T) {
 	k := noHome(t, true)
 	in, on := make(chan struct{}), make(chan struct{})
-	n := &radioNode{say: func(context.Context) (Carried, error) { close(in); <-on; return Carried{"confirmed", ""}, nil }}
+	n := &radioNode{say: func(context.Context) (Carried, error) { close(in); <-on; return Carried{Status: "confirmed"}, nil }}
 	pp := radio(t, k, n)
 	got := make(chan string, 1)
 	go func() { st, _ := askRadio(k, "RADIO_PLAY"); got <- st }()
@@ -267,6 +267,76 @@ func TestAPackageThatReportsHasNoDelegateYet(t *testing.T) {
 	if err := k.LoadPackage(PluginPackage{Plugin: "g", Pkg: pkg}); err != nil {
 		t.Fatalf("CONTROL: without one: %v", err)
 	}
+}
+
+// A deed that was only sent is settled later by its delegate, once: heard, it goes; it failed, or is never known, it
+// does not. An error can be settled so too: the call may have arrived. Until then nothing is noted.
+func TestADeedOnlySentIsSettledLater(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		err   error
+		later func(chan Carried)
+		going int
+	}{
+		{"heard", nil, func(l chan Carried) { l <- Carried{Status: "confirmed"} }, 1},
+		{"heard after no answer", errors.New("no answer"), func(l chan Carried) { l <- Carried{Status: "confirmed"} }, 1},
+		{"failed", nil, func(l chan Carried) { l <- Carried{Status: "failed", Text: "no sound"} }, 0},
+		{"never known", nil, func(l chan Carried) { close(l) }, 0},
+		{"no outcome", nil, func(l chan Carried) { l <- Carried{Status: "fine"} }, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			k := noHome(t, true)
+			later := make(chan Carried, 1)
+			n := &radioNode{reads: "sounding", say: func(context.Context) (Carried, error) { return Carried{Status: "sent", Later: later}, c.err }}
+			radio(t, k, n)
+			if st, text := askRadio(k, "RADIO_PLAY"); st != "sent" && st != "unknown" {
+				t.Fatalf("%s %q", st, text)
+			}
+			if g := goingNow(t, k, "music"); g != 0 {
+				t.Fatalf("noted before it was heard")
+			}
+			c.later(later)
+			said := waitLog(t, k, "package-carry-later")
+			if g := goingNow(t, k, "music"); g != c.going {
+				t.Fatalf("going %d, want %d: %s", g, c.going, said)
+			}
+		})
+	}
+}
+
+// A plugin taken away before its deed is settled: nothing is left to settle, and a late word begins nothing.
+func TestALateWordOfAPluginTakenAwayBeginsNothing(t *testing.T) {
+	k := noHome(t, true)
+	later := make(chan Carried, 1)
+	n := &radioNode{reads: "sounding", say: func(context.Context) (Carried, error) { return Carried{Status: "sent", Later: later}, nil }}
+	radio(t, k, n)
+	askRadio(k, "RADIO_PLAY")
+	if err := k.UnloadPackage("web-radio"); err != nil {
+		t.Fatal(err)
+	}
+	later <- Carried{Status: "confirmed"}
+	waitLog(t, k, "package-carry-later")
+	if g := goingNow(t, k, "music"); g != 0 {
+		t.Fatalf("going %d with no radio", g)
+	}
+}
+
+// waitLog waits for a row of her log of this kind and gives its data.
+func waitLog(t *testing.T, k *Core, kind string) (data string) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == kind {
+				data = string(e.Data)
+			}
+			return nil
+		}, "ontology")
+		if data != "" {
+			return data
+		}
+	}
+	t.Fatalf("her log has no %s", kind)
+	return ""
 }
 
 // Many ask at once, and each is answered as if alone.
