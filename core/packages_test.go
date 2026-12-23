@@ -92,6 +92,19 @@ told:
 // griddlePackage builds the package named name with metisc beside her ontology, as an install would have it.
 func griddlePackage(t *testing.T, name string) ontolink.Package {
 	t.Helper()
+	files := map[string]string{}
+	for f, body := range griddleFiles {
+		if f == "griddle.llp" {
+			f = name + ".llp"
+		}
+		files[f] = strings.ReplaceAll(body, "griddle", name)
+	}
+	return builtPackage(t, name, files)
+}
+
+// builtPackage builds a package of these files, its program NAME.llp.
+func builtPackage(t *testing.T, name string, files map[string]string) ontolink.Package {
+	t.Helper()
 	metisc := rigenv.Metisc(t)
 	home := t.TempDir()
 	if out, err := exec.Command("cp", "-rL", ontologyDir(t), filepath.Join(home, "ontology")).CombinedOutput(); err != nil {
@@ -99,11 +112,7 @@ func griddlePackage(t *testing.T, name string) ontolink.Package {
 	}
 	src := filepath.Join(home, "plugins", name)
 	os.MkdirAll(src, 0o755)
-	for f, body := range griddleFiles {
-		body = strings.ReplaceAll(body, "griddle", name)
-		if f == "griddle.llp" {
-			f = name + ".llp"
-		}
+	for f, body := range files {
 		if err := os.WriteFile(filepath.Join(src, f), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}

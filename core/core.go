@@ -250,6 +250,7 @@ type Core struct {
 	Timers      *timers.Host
 	Held        *held.Host     // the things held for the person (held/)
 	gate        *ontolink.Gate // the home's gate, when the ontology is on
+	own         *ownDirector   // a director with no home (director.go); nil: the home's, or none
 	her         herPort        // her own port's rows (herrows.go)
 	confirm     confirmBook    // the calls held for a person's yes (confirm.go)
 	pk          packages       // installed plugins' own rules (packages.go)

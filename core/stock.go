@@ -473,10 +473,10 @@ func (k *Core) sayKept(why string) {
 // tellHeld tells her director an edge with the home held (no beat meanwhile): her director is asked only in a beat, a
 // request, or so (metishome Hold). Told from a goroutine of its own, it ran beside the beat (go test -race).
 func (k *Core) tellHeld(g *ontolink.Gate, atoms ...string) (out []string, err error) {
-	if k.Home == nil {
+	if !k.judges() {
 		return g.L.Tell(ontolink.Frame{}, atoms...)
 	}
-	k.Home.Hold(func() { out, err = g.L.Tell(ontolink.Frame{}, atoms...) })
+	k.hold(func() { out, err = g.L.Tell(ontolink.Frame{}, atoms...) })
 	return out, err
 }
 

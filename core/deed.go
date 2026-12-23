@@ -43,7 +43,10 @@ func (k *Core) JudgeDeedIn(ctx context.Context, plugin, tool, deed, class string
 // tool is; her own memory is not her idea's to write).
 func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, said dialoguegate.Said, way bool) (done func(ok bool), refusal string) {
 	g := k.gate
-	if g == nil || k.Home == nil {
+	if !k.judges() {
+		if k.Cfg.NoHome {
+			return nil, k.unjudged(plugin, tool, deed, class)
+		}
 		return func(bool) {}, ""
 	}
 	named := class
@@ -71,7 +74,7 @@ func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, 
 	if said.Quote != "" { // where a request's reading comes from: none, and her rules hold it for the yes (dialogue)
 		frame["quote"] = said.Quote
 	}
-	k.Home.Hold(func() { t, o, err = g.L.Ask(role, name, tool, frame) }) // the director asked as in a request of the home's own
+	k.hold(func() { t, o, err = g.L.Ask(role, name, tool, frame) }) // the director asked as in a request of the home's own
 	log := func(status string) {
 		k.Log.Append(k.Cfg.Now(), "ontology", "tool-deed", "", "", map[string]any{"plugin": plugin, "tool": tool,
 			"deed": deed, "class": class, "said": named, "status": status, "reason": o.Reason, "because": o.Because}, 1)
@@ -104,7 +107,7 @@ func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, 
 			status = "failed"
 		}
 		var err error
-		k.Home.Hold(func() { err = g.L.Done(t, ontolink.Outcome{Status: status}) })
+		k.hold(func() { err = g.L.Done(t, ontolink.Outcome{Status: status}) })
 		if err != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "core", "tool deed", err.Error())
 		}
@@ -164,7 +167,7 @@ func (k *Core) HoldDoubted(ctx context.Context, plugin, tool, deed, class string
 	}
 	end := func(status string) {
 		var err error
-		k.Home.Hold(func() { err = g.L.Done(d.t, ontolink.Outcome{Status: status}) })
+		k.hold(func() { err = g.L.Done(d.t, ontolink.Outcome{Status: status}) })
 		if err != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "core", "held deed", err.Error())
 		}
@@ -181,7 +184,7 @@ func (k *Core) HoldDoubted(ctx context.Context, plugin, tool, deed, class string
 			var t ontolink.Ticket
 			var o ontolink.Outcome
 			var err error
-			k.Home.Hold(func() { t, o, err = g.L.Confirm(d.t, role) })
+			k.hold(func() { t, o, err = g.L.Confirm(d.t, role) })
 			switch {
 			case err != nil:
 				return "", err

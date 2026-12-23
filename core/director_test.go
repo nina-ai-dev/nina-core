@@ -1,0 +1,304 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+
+	nlog "github.com/nina-ai-dev/nina-core/log"
+)
+
+// noHome: a core as the car opens it: no world and no home; with, whether its director is open (the test catalog's).
+func noHome(t *testing.T, with bool) *Core {
+	t.Helper()
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { L.Close() })
+	k, err := Open(context.Background(), Config{Log: L, NoHome: true, Root: t.TempDir(), Temperament: "-"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if with {
+		openDirector(t, k)
+	}
+	return k
+}
+
+func openDirector(t *testing.T, k *Core) {
+	t.Helper()
+	im, _ := filepath.Glob("../testdata/catalog/domains/build/home.image.v-*")
+	if len(im) != 1 {
+		t.Skipf("the test catalog's image is not built (./build.sh): %v", im)
+	}
+	if err := k.OpenDirector(DirectorConfig{Image: im[0], Ontology: ontologyDir(t)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func goingNow(t *testing.T, k *Core, class string) int {
+	t.Helper()
+	n, err := k.own.m.Counts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n["going("+class+")"]
+}
+
+func does(k *Core, deed, class string) (bool, string) {
+	done, why := k.JudgeDeed("web-radio", "radio", deed, class)
+	if done != nil {
+		done(true)
+	}
+	return done != nil, why
+}
+
+// With no home and no director nobody would be asked, so no deed is done, and she can say why. CONTROL: the director
+// opened, the same deed goes, and one that is nobody's to do is declined by her rules, not for want of them.
+func TestWithNoDirectorNoDeedIsDone(t *testing.T) {
+	k := noHome(t, false)
+	ok, why := does(k, "begin", "music")
+	if ok || !strings.Contains(why, "her rules") || !strings.Contains(why, "not running") {
+		t.Fatalf("admitted %v with nobody asked: %q", ok, why)
+	}
+	if err := k.LoadPackage(PluginPackage{Plugin: "x", Pkg: ontolink.Package{Name: "x"}}); err == nil {
+		t.Fatal("a package loaded with no director to ask about its acts")
+	}
+	openDirector(t, k)
+	if ok, why := does(k, "begin", "music"); !ok {
+		t.Fatalf("CONTROL: her director admits it: %q", why)
+	}
+	if ok, why := does(k, "begin", "meeting"); ok || strings.Contains(why, "not running") {
+		t.Fatalf("CONTROL: a meeting is not hers to begin: %v %q", ok, why)
+	}
+}
+
+// Her director is opened once, on its own files, and never beside a home's.
+func TestADirectorThatCannotBeOpenedIsNamed(t *testing.T) {
+	k := noHome(t, false)
+	im, _ := filepath.Glob("../testdata/catalog/domains/build/home.image.v-*")
+	if len(im) != 1 {
+		t.Skip("the test catalog's image is not built (./build.sh)")
+	}
+	err := k.OpenDirector(DirectorConfig{Image: im[0], Ontology: t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "her.rows") {
+		t.Fatalf("the missing file is not named: %v", err)
+	}
+	if ok, _ := does(k, "begin", "music"); ok {
+		t.Fatal("a deed went after her director failed to open")
+	}
+	openDirector(t, k)
+	if err := k.OpenDirector(DirectorConfig{Image: im[0], Ontology: ontologyDir(t)}); err == nil {
+		t.Fatal("opened twice")
+	}
+}
+
+// Of what a device keeps one goes on however often it is begun, and one end ends it. CONTROL: what no device keeps
+// goes on as often as it is begun (two dishes).
+func TestASecondPlayReplacesTheFirst(t *testing.T) {
+	k := noHome(t, true)
+	for i := 0; i < 3; i++ {
+		does(k, "begin", "music")
+		if n := goingNow(t, k, "music"); n != 1 {
+			t.Fatalf("play %d: %d going", i+1, n)
+		}
+	}
+	if does(k, "end", "music"); goingNow(t, k, "music") != 0 {
+		t.Fatal("stopped, and still going")
+	}
+	does(k, "begin", "cooking")
+	if does(k, "begin", "cooking"); goingNow(t, k, "cooking") != 2 {
+		t.Fatalf("CONTROL: two dishes: %d", goingNow(t, k, "cooking"))
+	}
+}
+
+// radioNode: the radio's plugin, as its delegate and its readings.
+type radioNode struct {
+	mu    sync.Mutex
+	calls []string
+	reads string // the reading it gives
+	say   func(ctx context.Context) (Carried, error)
+}
+
+func (n *radioNode) carry(ctx context.Context, verb string, f ontolink.Frame) (Carried, error) {
+	n.mu.Lock()
+	n.calls = append(n.calls, strings.TrimSpace(verb+" "+f["station"]))
+	n.mu.Unlock()
+	return n.say(ctx)
+}
+
+func (n *radioNode) read(context.Context, string, map[string]any) (string, error) {
+	return `{"atoms":["` + n.reads + `"]}`, nil
+}
+
+func (n *radioNode) made() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return strings.Join(n.calls, ", ")
+}
+
+func says(status, text string) func(context.Context) (Carried, error) {
+	return func(context.Context) (Carried, error) { return Carried{status, text}, nil }
+}
+
+func radio(t *testing.T, k *Core, n *radioNode) PluginPackage {
+	t.Helper()
+	pp := PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry}
+	if err := k.LoadPackage(pp); err != nil {
+		t.Fatal(err)
+	}
+	return pp
+}
+
+func askRadio(k *Core, verb string) (string, string) {
+	return k.callPackage(FromVoice, "web_radio", map[string]any{"intent": verb, "station": "Radio Paradise"})
+}
+
+// A deed is what its delegate says became of it, and her director hears that and nothing before it. An outcome not
+// known is neither done nor undone, and the call is made once whatever came of it.
+func TestAPackagesDeedIsWhatItsDelegateSays(t *testing.T) {
+	k := noHome(t, true)
+	n := &radioNode{reads: "sounding"}
+	radio(t, k, n)
+	for _, c := range []struct {
+		name          string
+		say           func(context.Context) (Carried, error)
+		status, words string
+		going         int
+	}{
+		{"failed", says("failed", "no such station"), "failed", "no such station", 0},
+		{"sent", says("sent", "starting"), "sent", "Do not say that it is done", 0},
+		{"an error", func(context.Context) (Carried, error) { return Carried{}, errors.New("no answer") }, "unknown", "Not known", 0},
+		{"no outcome", says("fine", ""), "unknown", "Not known", 0},
+		{"a panic", func(context.Context) (Carried, error) { panic("the node") }, "unknown", "Not known", 0},
+		{"confirmed", says("confirmed", "Radio Paradise"), "done", "Radio Paradise", 1}, // CONTROL: this one happened
+	} {
+		n.calls, n.say = nil, func(ctx context.Context) (Carried, error) {
+			if g := goingNow(t, k, "music"); g != 0 {
+				t.Errorf("%s: noted before its delegate answered", c.name)
+			}
+			return c.say(ctx)
+		}
+		st, text := askRadio(k, "RADIO_PLAY")
+		if st != c.status || !strings.Contains(text, c.words) || goingNow(t, k, "music") != c.going || n.made() != "RADIO_PLAY Radio Paradise" {
+			t.Errorf("%s: %s %q, going %d, calls %q", c.name, st, text, goingNow(t, k, "music"), n.made())
+		}
+	}
+}
+
+// Its own rules decide before the call, on a reading taken now: nothing is called when they refuse.
+func TestAPackagesRulesDecideBeforeTheCall(t *testing.T) {
+	k := noHome(t, true)
+	n := &radioNode{reads: "quiet", say: says("confirmed", "")}
+	radio(t, k, n)
+	if st, _ := askRadio(k, "RADIO_STOP"); st != "refused" || n.made() != "" {
+		t.Fatalf("stop, quiet: %s, calls %q", st, n.made())
+	}
+	n.reads = "sounding"
+	if st, _ := askRadio(k, "RADIO_STOP"); st != "done" || n.made() != "RADIO_STOP Radio Paradise" {
+		t.Fatalf("CONTROL: stop, sounding: %s, calls %q", st, n.made())
+	}
+}
+
+// A delegate that does not answer is left after CarryWait, and holds nobody meanwhile: her director answers others.
+func TestASlowDelegateHoldsNobody(t *testing.T) {
+	k := noHome(t, true)
+	in := make(chan struct{})
+	n := &radioNode{say: func(ctx context.Context) (Carried, error) { close(in); <-ctx.Done(); return Carried{}, ctx.Err() }}
+	radio(t, k, n)
+	got := make(chan string, 1)
+	began := time.Now()
+	go func() { st, _ := askRadio(k, "RADIO_PLAY"); got <- st }()
+	<-in
+	if ok, why := does(k, "begin", "lighting"); !ok || time.Since(began) > CarryWait/2 {
+		t.Fatalf("another deed waited %v: %v %q", time.Since(began), ok, why)
+	}
+	if st := <-got; st != "unknown" || time.Since(began) > CarryWait+time.Second {
+		t.Fatalf("%s after %v", st, time.Since(began))
+	}
+}
+
+// Turned off while a call of it is out, it is taken away at once; its call's outcome is then nobody's; and it loads
+// again.
+func TestAPackageIsTakenAwayWhileItsCallIsOut(t *testing.T) {
+	k := noHome(t, true)
+	in, on := make(chan struct{}), make(chan struct{})
+	n := &radioNode{say: func(context.Context) (Carried, error) { close(in); <-on; return Carried{"confirmed", ""}, nil }}
+	pp := radio(t, k, n)
+	got := make(chan string, 1)
+	go func() { st, _ := askRadio(k, "RADIO_PLAY"); got <- st }()
+	<-in
+	if err := k.UnloadPackage("web-radio"); err != nil {
+		t.Fatal(err)
+	}
+	close(on)
+	<-got
+	if n := goingNow(t, k, "music"); n != 0 {
+		t.Fatalf("%d going of a plugin that is gone", n)
+	}
+	if st, _ := askRadio(k, "RADIO_PLAY"); st != "refused" {
+		t.Fatalf("off, and answered: %s", st)
+	}
+	n.say = says("confirmed", "")
+	if err := k.LoadPackage(pp); err != nil {
+		t.Fatal(err)
+	}
+	if st, text := askRadio(k, "RADIO_PLAY"); st != "done" {
+		t.Fatalf("loaded again: %s %q", st, text)
+	}
+}
+
+// A package that reports to her rules needs what only the link does after an act: refused with a delegate, in words.
+func TestAPackageThatReportsHasNoDelegateYet(t *testing.T) {
+	k := noHome(t, true)
+	n := &radioNode{say: says("confirmed", "")}
+	pkg := griddlePackage(t, "griddle")
+	if err := k.LoadPackage(PluginPackage{Plugin: "g", Pkg: pkg, Carry: n.carry}); err == nil || !strings.Contains(err.Error(), "delegate") {
+		t.Fatalf("%v", err)
+	}
+	if err := k.LoadPackage(PluginPackage{Plugin: "g", Pkg: pkg}); err != nil {
+		t.Fatalf("CONTROL: without one: %v", err)
+	}
+}
+
+// Many ask at once, and each is answered as if alone.
+func TestManyAskHerDirectorAtOnce(t *testing.T) {
+	k := noHome(t, true)
+	var wrong atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 40; j++ {
+				a, _ := does(k, "begin", "music")
+				if b, _ := does(k, "begin", "meeting"); !a || b {
+					wrong.Add(1)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if wrong.Load() != 0 || goingNow(t, k, "music") != 1 {
+		t.Fatalf("%d wrong, %d going", wrong.Load(), goingNow(t, k, "music"))
+	}
+}
+
+// Her core's beat runs with a director and no home: what thinks of a world finds none, and stops there.
+func TestHerBeatRunsWithADirectorAndNoHome(t *testing.T) {
+	k := noHome(t, true)
+	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
+	defer cancel()
+	k.Run(ctx, 50*time.Millisecond)
+	if ok, why := does(k, "begin", "music"); !ok {
+		t.Fatalf("after its beats: %q", why)
+	}
+}

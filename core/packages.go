@@ -30,6 +30,8 @@ type PluginPackage struct {
 	Pkg    ontolink.Package // its files, and the SHA-256 its marketplace listing pins (never the plugin's own word)
 	// Read calls a tool of the plugin's module (its host.yaml's readings: tool) with args → its answer's text
 	Read func(ctx context.Context, tool string, args map[string]any) (string, error)
+	// Carry makes the calls its rules let through (carry.go); nil: its acts are its rules' own, on its runtime
+	Carry Delegate
 }
 
 // ReadingsWait bounds a readings call: it is made inside the link's lock and the home's Hold.
@@ -38,6 +40,9 @@ const ReadingsWait = 2 * time.Second
 type ownRules struct {
 	plugin string // the installed plugin that brought it
 	p      *ontolink.Plugin
+	carry  Delegate         // its calls, when they are made outside its rules
+	linked *ontolink.Plugin // with a delegate, what the link has of it: its port, and no runtime for the link to run
+	call   sync.Mutex       // with a delegate, one call at a time
 	mu     sync.Mutex
 	values ontolink.Frame // the last readings answer's values: its reports' frame (a wait's minutes, an item)
 }
@@ -77,7 +82,7 @@ type packages struct {
 // name she has already.
 func (k *Core) LoadPackage(pp PluginPackage) error {
 	name := pp.Pkg.Name
-	if k.gate == nil || k.Home == nil {
+	if !k.judges() {
 		return fmt.Errorf("%s: her home's gate is off (no ontology): no director to ask about its acts, so it is not loaded", name)
 	}
 	k.pk.mu.Lock()
@@ -98,7 +103,16 @@ func (k *Core) LoadPackage(pp PluginPackage) error {
 	p.Readings = k.readingsOf(name, p.Bridge, pp.Read, own)
 	p.Report = own.report
 	p.Told = k.toldOf(name, p.Bridge, pp.Read)
-	k.Home.Hold(func() { err = k.gate.L.Add(name, p) })
+	linked := p
+	if pp.Carry != nil {
+		if len(p.Bridge.Reports) > 0 || p.Bridge.Told != nil { // the link's work after an act it runs itself
+			p.M.Close()
+			return fmt.Errorf("%s: its rules report or its host is told (host.yaml), which a package with a delegate does not have yet", name)
+		}
+		own.carry, own.linked = pp.Carry, &ontolink.Plugin{Bridge: p.Bridge}
+		linked = own.linked
+	}
+	k.hold(func() { err = k.gate.L.Add(name, linked) })
 	if err != nil {
 		p.M.Close()
 		return err
@@ -165,7 +179,7 @@ func (k *Core) endedAtRestart() {
 		}
 		var out []string
 		var err error
-		k.Home.Hold(func() { out, err = k.gate.L.Consider(ontolink.Frame{}, k.knownOnly(told)...) })
+		k.hold(func() { out, err = k.gate.L.Consider(ontolink.Frame{}, k.knownOnly(told)...) })
 		d["told"], d["concluded"] = told, out
 		if err != nil {
 			d["error"] = err.Error()
@@ -282,9 +296,10 @@ func (k *Core) PackageOn(tool string) (owned, on bool) {
 func (k *Core) UnloadPackage(plugin string) error {
 	k.pk.mu.Lock()
 	name := ""
+	var own *ownRules
 	for n, o := range k.pk.loaded {
 		if n == plugin || o.plugin == plugin {
-			name = n
+			name, own = n, o
 		}
 	}
 	delete(k.pk.loaded, name)
@@ -293,7 +308,12 @@ func (k *Core) UnloadPackage(plugin string) error {
 		return nil
 	}
 	var err error
-	k.Home.Hold(func() { err = k.gate.L.Remove(name) })
+	k.hold(func() {
+		if own.linked != nil { // the link takes away, and closes, only a plugin with a runtime
+			own.linked.M = own.p.M
+		}
+		err = k.gate.L.Remove(name)
+	})
 	k.packageLog("unloaded", map[string]any{"plugin": name, "error": errText(err)})
 	return err
 }
@@ -379,7 +399,7 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 	}
 	f := personsFrame(args)
 	k.pk.mu.Lock()
-	_, on := k.pk.loaded[name]
+	own, on := k.pk.loaded[name]
 	k.pk.mu.Unlock()
 	if !on {
 		return "refused", fmt.Sprintf("Not done: %s is off (its rules are not loaded). Say so.", name)
@@ -387,15 +407,20 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 	role := k.asksAs()
 	var o ontolink.Outcome
 	var err error
-	k.Home.Hold(func() {
-		k.pk.mu.Lock()
-		k.pk.asking = frameWords(f)
-		k.pk.mu.Unlock()
-		o, err = k.gate.L.Person(role, name, verb, f)
-		k.pk.mu.Lock()
-		k.pk.asking = ""
-		k.pk.mu.Unlock()
-	})
+	said := "" // a delegate's words for what became of it
+	if own.carry != nil {
+		o, said, err = k.carryOut(own, role, name, verb, f)
+	} else {
+		k.hold(func() {
+			k.pk.mu.Lock()
+			k.pk.asking = frameWords(f)
+			k.pk.mu.Unlock()
+			o, err = k.gate.L.Person(role, name, verb, f)
+			k.pk.mu.Lock()
+			k.pk.asking = ""
+			k.pk.mu.Unlock()
+		})
+	}
 	k.packageLog("call", map[string]any{"plugin": name, "verb": verb, "frame": f, "from": from, "role": role,
 		"status": o.Status, "reason": o.Reason, "because": o.Because, "error": errText(err)})
 	what := strings.ToLower(verb)
@@ -405,8 +430,16 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 	switch {
 	case err != nil:
 		return "error", fmt.Sprintf("Not done: %s could not be asked or carried out (%v). Say so; do not try another way.", name, err)
+	case o.Status == "confirmed" && said != "":
+		return "done", fmt.Sprintf("Done: %s (%s): %s", what, name, said)
 	case o.Status == "confirmed":
 		return "done", fmt.Sprintf("Done: %s (%s).", what, name)
+	case o.Status == "sent" && o.Reason == "unknown":
+		return "unknown", fmt.Sprintf("Not known: %s was asked to %s, and did not say what became of it. Say so; do not ask it again unless the person does.", name, what)
+	case o.Status == "sent":
+		return "sent", strings.TrimSpace(fmt.Sprintf("Asked for, not yet seen to have happened: %s (%s). Do not say that it is done. %s", what, name, said))
+	case o.Status == "failed" && said != "":
+		return "failed", fmt.Sprintf("It did not work: %s (%s): %s", what, name, said)
 	case o.Status == "doubted":
 		return "refused", fmt.Sprintf("Not done yet: to %s is not easily taken back, and needs the person's yes. Ask them whether to do exactly this.", what)
 	case o.Status == "declined" && o.Reason == "refused":
@@ -429,7 +462,7 @@ func (k *Core) carryWait(pr ontolink.Proposal) bool {
 	t, f := pr.Ticket, pr.Frame
 	if t.Deed != "begin" || t.Class != "timer" || f["for"] == "" || f["wait"] == "" || f["minutes"] == "" {
 		go func() {
-			k.Home.Hold(func() { k.gate.L.Done(t, ontolink.Outcome{Status: "dropped"}) })
+			k.hold(func() { k.gate.L.Done(t, ontolink.Outcome{Status: "dropped"}) })
 			k.packageLog("not-carried", map[string]any{"deed": t.Deed, "class": t.Class, "plugin": t.Plugin, "verb": t.Verb})
 		}()
 		return false
@@ -450,7 +483,7 @@ func (k *Core) carryWait(pr ontolink.Proposal) bool {
 			status = "failed"
 		}
 		var err error
-		k.Home.Hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: status}) })
+		k.hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: status}) })
 		k.packageLog("wait", map[string]any{"for": f["for"], "wait": f["wait"], "minutes": f["minutes"], "timer": o.Status, "error": errText(err)})
 	}()
 	return true
@@ -522,7 +555,7 @@ func (k *Core) waitRang(subject string) {
 	}
 	go func() {
 		var err error
-		k.Home.Hold(func() { err = k.gate.L.WaitOver(w[0], w[1]) })
+		k.hold(func() { err = k.gate.L.WaitOver(w[0], w[1]) })
 		k.packageLog("wait-over", map[string]any{"for": w[0], "wait": w[1], "error": errText(err)})
 	}()
 }
