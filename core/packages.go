@@ -383,7 +383,7 @@ func (k *Core) PackageTools(from string) []tasks.Tool {
 		out = append(out, tasks.Tool{Name: t.Function.Name, Description: t.Function.Description, Parameters: t.Function.Parameters,
 			Domain: name, Call: func(ctx context.Context, args map[string]any) (string, string) {
 				at := k.Log.Last()
-				st, text := k.callPackage(from, name, args)
+				st, text := k.callPackage(ctx, from, name, args)
 				o := k.askedAgain(ctx, name, at, metishome.Outcome{Status: st, Text: text}, 0) // a rule of it that asks
 				return o.Status, o.Text
 			}})
@@ -392,7 +392,7 @@ func (k *Core) PackageTools(from string) []tasks.Tool {
 }
 
 // callPackage: a call of an installed package's card, asked of her director and carried out on its runtime.
-func (k *Core) callPackage(from, name string, args map[string]any) (status, text string) {
+func (k *Core) callPackage(ctx context.Context, from, name string, args map[string]any) (status, text string) {
 	verb, _ := args["intent"].(string)
 	if verb == "" {
 		return "error", "the call needs an intent"
@@ -409,7 +409,7 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 	var err error
 	said := "" // a delegate's words for what became of it
 	if own.carry != nil {
-		o, said, err = k.carryOut(own, role, name, verb, f)
+		o, said, err = k.carryOut(ctx, own, role, name, verb, f)
 	} else {
 		k.hold(func() {
 			k.pk.mu.Lock()
@@ -423,6 +423,12 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 	}
 	k.packageLog("call", map[string]any{"plugin": name, "verb": verb, "frame": f, "from": from, "role": role,
 		"status": o.Status, "reason": o.Reason, "because": o.Because, "error": errText(err)})
+	return packageWords(name, verb, o, said, err)
+}
+
+// packageWords: what became of a package's call, for whoever made it: its status and her words. said: a delegate's
+// words for what became of it; of a doubted deed that is asked, the question.
+func packageWords(name, verb string, o ontolink.Outcome, said string, err error) (status, text string) {
 	what := strings.ToLower(verb)
 	if o.Deed != "" {
 		what = o.Deed + " " + o.Class
@@ -440,6 +446,8 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 		return "sent", strings.TrimSpace(fmt.Sprintf("Asked for, not yet seen to have happened: %s (%s). Do not say that it is done. %s", what, name, said))
 	case o.Status == "failed" && said != "":
 		return "failed", fmt.Sprintf("It did not work: %s (%s): %s", what, name, said)
+	case o.Status == "doubted" && said != "": // held, and asked of the person (holdCarried)
+		return "refused", said
 	case o.Status == "doubted":
 		return "refused", fmt.Sprintf("Not done yet: to %s is not easily taken back, and needs the person's yes. Ask them whether to do exactly this.", what)
 	case o.Status == "declined" && o.Reason == "refused":

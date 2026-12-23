@@ -12,6 +12,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
@@ -159,7 +160,7 @@ func radio(t *testing.T, k *Core, n *radioNode) PluginPackage {
 }
 
 func askRadio(k *Core, verb string) (string, string) {
-	return k.callPackage(FromVoice, "web_radio", map[string]any{"intent": verb, "station": "Radio Paradise"})
+	return k.callPackage(context.Background(), FromVoice, "web_radio", map[string]any{"intent": verb, "station": "Radio Paradise"})
 }
 
 // A deed is what its delegate says became of it, and her director hears that and nothing before it. An outcome not
@@ -370,5 +371,86 @@ func TestHerBeatRunsWithADirectorAndNoHome(t *testing.T) {
 	k.Run(ctx, 50*time.Millisecond)
 	if ok, why := does(k, "begin", "music"); !ok {
 		t.Fatalf("after its beats: %q", why)
+	}
+}
+
+func askRadioAs(k *Core, verb, force, quote string) (string, string) {
+	ctx := context.Background()
+	if force != "" {
+		ctx = dialoguegate.WithForce(ctx, force)
+	}
+	if quote != "" {
+		ctx = dialoguegate.WithQuote(ctx, quote)
+	}
+	return k.callPackage(ctx, FromVoice, "web_radio", map[string]any{"intent": verb, "station": "Radio Paradise"})
+}
+
+// What the turn behind a call was reaches her director with a package's deed, as with a deed of her own tools: a
+// question about the radio does not play it. Revisor's finding 2 (s-9421bfa0, step 4): before, every call was asked as
+// the owner's plain request, whatever was said.
+func TestWhatWasSaidReachesHerDirectorWithAPackagesDeed(t *testing.T) {
+	k := noHome(t, true)
+	n := &radioNode{reads: "sounding", say: says("confirmed", "Radio Paradise")}
+	radio(t, k, n)
+	for _, c := range []struct {
+		name, force, quote string
+		called             bool
+	}{
+		{"a question", dialoguegate.Question, "", false},
+		{"a statement", "statement", "", false},
+		{"a supposition", "supposition", "", false},
+		{"a request in their words", dialoguegate.Request, "t1|play radio paradise", true}, // CONTROL
+		{"nobody's turn (a button, a test)", "", "", true},                                 // CONTROL: as before
+	} {
+		n.calls = nil
+		st, text := askRadioAs(k, "RADIO_PLAY", c.force, c.quote)
+		if called := n.made() != ""; called != c.called {
+			t.Errorf("%s: called %v, want %v (%s %q)", c.name, called, c.called, st, text)
+		}
+	}
+}
+
+// A deed her director doubts has a way to a yes: the ticket is kept, the person is asked once, their yes makes the rest
+// of the deed (its rules on a reading taken then, the one call, what became of it), and their no drops it. Revisor's
+// finding 3: before, the ticket was kept by nobody and the question came round without end.
+func TestADoubtedPackagesDeedGoesOnThePersonsYes(t *testing.T) {
+	k := noHome(t, true)
+	n := &radioNode{reads: "sounding", say: says("confirmed", "Radio Paradise")}
+	radio(t, k, n)
+	unquoted := func() (string, string) { return askRadioAs(k, "RADIO_PLAY", dialoguegate.Request, "none") }
+
+	st, text := unquoted() // a request the interpreter read with no words of the person's: her rules hold it
+	if st != "refused" || !strings.Contains(text, "Ask the person") || n.made() != "" || len(k.Asking()) != 1 {
+		t.Fatalf("held: %s %q, calls %q, asking %v", st, text, n.made(), k.Asking())
+	}
+	if answered, became := k.ConfirmSays(ViaRoom, "no"); !answered || n.made() != "" || len(k.Asking()) != 0 {
+		t.Fatalf("a no: answered %v %q, calls %q, asking %v", answered, became, n.made(), k.Asking())
+	}
+
+	unquoted()
+	answered, became := k.ConfirmSays(ViaRoom, "yes")
+	if !answered || n.made() != "RADIO_PLAY Radio Paradise" || goingNow(t, k, "music") != 1 || len(k.Asking()) != 0 {
+		t.Fatalf("a yes: answered %v %q, calls %q, going %d, asking %v", answered, became, n.made(), goingNow(t, k, "music"), k.Asking())
+	}
+	if !strings.Contains(became, "Radio Paradise") {
+		t.Errorf("what became of the yes: %q", became)
+	}
+
+	// a yes to a deed its plugin only took is not "done"
+	n.calls, n.say = nil, says("sent", "starting")
+	unquoted()
+	if _, became := k.ConfirmSays(ViaRoom, "yes"); n.made() == "" || strings.Contains(became, "Done") || !strings.Contains(became, "not yet seen") {
+		t.Errorf("a yes to a deed only sent: calls %q, %q", n.made(), became)
+	}
+	n.say = says("confirmed", "Radio Paradise")
+
+	// the yes makes the rest of the deed, its own rules too: a stop held while it plays, answered when it is quiet
+	n.calls = nil
+	if st, _ := askRadioAs(k, "RADIO_STOP", dialoguegate.Request, "none"); st != "refused" || len(k.Asking()) != 1 {
+		t.Skipf("her rules do not hold an unquoted stop (%s): the last part has no case here", st)
+	}
+	n.reads = "quiet"
+	if _, became := k.ConfirmSays(ViaRoom, "yes"); n.made() != "" || !strings.Contains(became, "own rules") {
+		t.Errorf("a yes to what its rules then refuse: calls %q, %q", n.made(), became)
 	}
 }

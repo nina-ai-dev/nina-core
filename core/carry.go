@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // A package whose acts are carried out outside its rules: by a call of its plugin (the car's: a node of its own). The
@@ -32,18 +35,95 @@ type Carried struct {
 // arrived, and it is never made again for her.
 type Delegate func(ctx context.Context, verb string, f ontolink.Frame) (Carried, error)
 
-// carryOut: a person's call of a package with a delegate. → as the link's Person.
-func (k *Core) carryOut(own *ownRules, role, name, verb string, f ontolink.Frame) (o ontolink.Outcome, text string, err error) {
+// carryOut: a person's call of a package with a delegate. → as the link's Person. ctx: the call's: what the turn behind
+// it was (its force) and where that reading comes from (its quote), as her dialogue gate named them, go to her director
+// with the question, as with a deed of one of her modules' tools (judgeDeed), and never to the plugin. A deed her
+// director doubts is held for the person's yes (holdCarried): then text is the question, and o is still doubted.
+func (k *Core) carryOut(ctx context.Context, own *ownRules, role, name, verb string, f ontolink.Frame) (o ontolink.Outcome, text string, err error) {
 	own.call.Lock() // one at a time: its readings, its rules and its call are one deed's
-	defer own.call.Unlock()
-	var t ontolink.Ticket
-	k.hold(func() { t, o, err = k.gate.L.Ask(role, name, verb, f) })
-	if errors.Is(err, ontolink.ErrDirectorFailed) || errors.Is(err, ontolink.ErrDirectorBusy) {
-		return o, "", nil
+	said, ask := dialoguegate.SaidOf(ctx), f
+	if said.Force != "" || said.Quote != "" {
+		ask = maps.Clone(f)
+		if said.Force != "" {
+			ask["force"] = said.Force
+		}
+		if said.Quote != "" { // none: a request the interpreter read with no words of the person's: held for their yes
+			ask["quote"] = said.Quote
+		}
 	}
-	if err != nil || o.Status != "admitted" {
+	var t ontolink.Ticket
+	k.hold(func() { t, o, err = k.gate.L.Ask(role, name, verb, ask) })
+	switch {
+	case errors.Is(err, ontolink.ErrDirectorFailed) || errors.Is(err, ontolink.ErrDirectorBusy):
+		own.call.Unlock()
+		return o, "", nil
+	case err == nil && o.Status == "doubted" && !t.Expires.IsZero(): // held: a yes may release it until then
+		own.call.Unlock() // the yes comes later, or never: nothing of this deed is under way
+		return k.holdCarried(ctx, own, name, verb, f, t, o)
+	case err != nil || o.Status != "admitted":
+		own.call.Unlock()
 		return o, "", err
 	}
+	defer own.call.Unlock()
+	return k.carryRest(own, name, verb, f, t)
+}
+
+// holdCarried: a deed of a package with a delegate that her director doubted, asked of the person as a doubted deed of
+// a module's tool is (HoldDoubted): the ticket is kept, their yes releases it (Link.Confirm), and the yes makes the
+// rest of the deed: its rules on readings taken then, the one call, what became of it. A no drops it. → the doubt and
+// the question for whoever called; or, when her rules let it go at once, what became of the deed.
+func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string, f ontolink.Frame, t ontolink.Ticket, doubt ontolink.Outcome) (o ontolink.Outcome, text string, err error) {
+	args := map[string]any{}
+	for key, v := range f {
+		args[key] = v
+	}
+	id, went := fmt.Sprintf("d-%d", t.ID), false
+	k.HoldForConfirmation(Held{ID: id, Demander: "rules", Plugin: name, Tool: verb, Deed: t.Deed, Class: t.Class,
+		What: heldWords(t.Deed, t.Class, args), Ask: doubt.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0,
+		Answer: func(choice string) (string, error) {
+			if choice == ConfirmNo {
+				var e error
+				k.hold(func() { e = k.gate.L.Done(t, ontolink.Outcome{Status: "dropped"}) })
+				k.packageLog("held", map[string]any{"plugin": name, "verb": verb, "answer": "no", "error": errText(e)})
+				return "", nil
+			}
+			var rt ontolink.Ticket
+			var ro ontolink.Outcome
+			var e error
+			k.hold(func() { rt, ro, e = k.gate.L.Confirm(t, Owner) }) // the person who answered: their yes counts
+			switch {
+			case e != nil:
+				return "", e
+			case rt.ID == 0: // declined: no ticket released
+				return "", fmt.Errorf("her rules did not release it (%s)", firstNonEmpty(ro.Reason, ro.Status))
+			}
+			own.call.Lock()
+			o, text, err = k.carryRest(own, name, verb, f, rt)
+			own.call.Unlock()
+			went = true
+			status, words := packageWords(name, verb, o, text, err)
+			k.packageLog("held", map[string]any{"plugin": name, "verb": verb, "answer": "yes", "status": o.Status,
+				"reason": o.Reason, "error": errText(err)})
+			switch status {
+			case "done":
+				return words, nil
+			case "sent", "unknown": // asked for, and what became of it is not known yet, or never will be
+				return words, Pending(words)
+			}
+			return "", errors.New(words)
+		}})
+	switch {
+	case went: // her rules' own yes (the owner near): the deed was made at once
+		return o, text, err
+	case slices.Contains(k.Asking(), id): // open: the person is asked
+		return doubt, doubt.Asking() + " Ask the person this, once. It goes only on the person's own yes.", nil
+	}
+	return doubt, "", nil // her registry would not ask it: the refusal stands
+}
+
+// carryRest: a deed her director let through, with own.call held: the plugin's own rules on readings taken now, the
+// delegate's one call, and what became of it told to her director.
+func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t ontolink.Ticket) (o ontolink.Outcome, text string, err error) {
 	deed := func(status, reason string) ontolink.Outcome {
 		return ontolink.Outcome{Status: status, Reason: reason, Deed: t.Deed, Class: t.Class}
 	}

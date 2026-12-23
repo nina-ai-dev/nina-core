@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -87,6 +88,13 @@ type confirmBook struct {
 	// unshown: in a car, her rules did not say the open questions may be shown now (car.go): they are said only
 	unshown bool
 }
+
+// Pending: what a held call's Answer gives, as its error, for a yes that was taken and whose deed is asked for and not
+// yet seen to have happened (a package's deed that its plugin only took: carry.go): neither done nor failed. Its text:
+// her words for it.
+type Pending string
+
+func (p Pending) Error() string { return string(p) }
 
 // HoldForConfirmation tells her rules a held call. → what they conclude now, for her host to carry out at once:
 // released (her rules let it go at once: security's by_request, on Requested), dropped (locked), refused (no rules to ask: nothing held goes
@@ -307,6 +315,12 @@ func (k *Core) settle(a *asking, choice, became, why string) string {
 	k.confirmLog(became, h, map[string]any{"choice": choice, "why": why, "result": res, "error": errText(err)})
 	if choice == ConfirmNo {
 		return "Left as the answer was no: nothing was done to " + h.What + "." // she leaves it, in her own words
+	}
+	var pending Pending
+	if errors.As(err, &pending) { // asked for on the yes, and not yet seen to have happened: neither done nor failed
+		k.View.SayKey("security", "important", doneKey(a.ID), fmt.Sprintf("The person said yes, and it is asked for (call "+
+			"nothing for it, not again): you were to %s. %s", h.What, string(pending)))
+		return fmt.Sprintf("The yes was taken, and it is asked for, not yet seen to have happened: %s. Do not say that it is done.", h.What)
 	}
 	if err != nil {
 		k.View.Say("security", "important", fmt.Sprintf("The person said yes to %s, but it did not go: %v. Tell them in a sentence.", h.What, err))
