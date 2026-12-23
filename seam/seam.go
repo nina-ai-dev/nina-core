@@ -27,6 +27,7 @@ var Packages = []string{
 	"persona",
 	"personas",
 	"port",
+	"prompts",
 	"rigenv",
 	"routines",
 	"safehttp",
@@ -39,6 +40,6 @@ var Packages = []string{
 	"world",
 }
 
-// Data are the set's directories with no Go in them that go with it: her prompts (personas/ holds her persona's
-// files beside its Go).
-var Data = []string{"prompts"}
+// Data are the set's directories with no Go in them that go with it (prompts/ and personas/ hold their files
+// beside their Go, and are packages).
+var Data = []string{}
