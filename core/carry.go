@@ -156,29 +156,41 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 	if err != nil { // not known: noted as sent, never as done and never as undone
 		k.packageLog("carry", map[string]any{"plugin": name, "verb": verb, "status": "unknown", "error": err.Error()})
 		settle("sent")
-		k.settleLater(name, verb, t, c.Later)
+		k.settleLater(own, name, verb, t, c.Later)
 		return deed("sent", "unknown"), "", nil
 	}
 	k.packageLog("carry", map[string]any{"plugin": name, "verb": verb, "status": c.Status, "text": c.Text})
 	settle(c.Status)
-	if c.Status == "sent" {
-		k.settleLater(name, verb, t, c.Later)
+	switch c.Status {
+	case "sent":
+		k.settleLater(own, name, verb, t, c.Later)
+	case "confirmed":
+		own.noted(t)
 	}
 	return deed(c.Status, ""), c.Text, nil
 }
 
 // settleLater: her director hears what became of a deed that was only sent, when its delegate knows. A plugin taken
 // away meanwhile took its tickets with it: then there is nothing to settle, and the link says so in her log.
-func (k *Core) settleLater(name, verb string, t ontolink.Ticket, later <-chan Carried) {
+//
+// own.call is held here by whoever called (carryRest), and taken again when the end is known: a deed's crossing and
+// the telling of what the plugin's state says (pkgoing.go) are never at once, so that nothing is noted twice.
+func (k *Core) settleLater(own *ownRules, name, verb string, t ontolink.Ticket, later <-chan Carried) {
 	if later == nil {
 		return
 	}
+	own.sent(1)
 	go func() {
 		c, known := <-later
+		own.call.Lock()
+		defer own.call.Unlock()
+		defer k.toldGoing(own, name) // what its state said meanwhile waited for this
+		defer own.sent(-1)
 		var err error
 		switch {
 		case known && c.Status == "confirmed":
 			k.hold(func() { err = k.gate.L.Confirmed(t) })
+			own.noted(t)
 		case known && c.Status == "failed":
 			k.hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: "failed"}) })
 		default:

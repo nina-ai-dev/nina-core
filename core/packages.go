@@ -45,6 +45,11 @@ type ownRules struct {
 	call   sync.Mutex       // with a delegate, one call at a time
 	mu     sync.Mutex
 	values ontolink.Frame // the last readings answer's values: its reports' frame (a wait's minutes, an item)
+	// With a delegate, what goes on of the classes it begins and ends (pkgoing.go): held, what her director holds as
+	// going; seen, what the plugin's state says; out, its deeds sent whose end is not known yet; gone, unloaded.
+	held, seen map[string]bool
+	out        int
+	gone       bool
 }
 
 func (o *ownRules) setValues(v ontolink.Frame) {
@@ -308,6 +313,7 @@ func (k *Core) UnloadPackage(plugin string) error {
 		return nil
 	}
 	var err error
+	k.endedWith(own, name) // what her director held going of it is over with it: the link ends its procedures only
 	k.hold(func() {
 		if own.linked != nil { // the link takes away, and closes, only a plugin with a runtime
 			own.linked.M = own.p.M

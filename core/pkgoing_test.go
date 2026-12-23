@@ -1,0 +1,119 @@
+package core
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	nlog "github.com/nina-ai-dev/nina-core/log"
+)
+
+// What a plugin's state says of the class it keeps reaches her director at each change, whoever caused it: the radio
+// started and stopped on its screen, and taken away while it plays. Revisor's finding 4 (s-9421bfa0, step 4): before,
+// her director heard her own deeds only. And never twice: one token for each begin, so the state that confirms her
+// own deed is not a second begin, whichever of the two comes first.
+func TestHerDirectorHearsWhatAPluginsStateSaysOfItsClass(t *testing.T) {
+	k := noHome(t, true)
+	n := &radioNode{reads: "sounding", say: says("confirmed", "Radio Paradise")}
+	radio(t, k, n)
+	told := func() (n int) { // how often her director was told what the state says (her log: package-going)
+		_ = k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "package-going" {
+				n++
+			}
+			return nil
+		}, "ontology")
+		return n
+	}
+	// going: what her director holds, and how often it was told by the state so far. Her director keeps a class going
+	// once however often it hears the begin, so only the count of what was told shows a begin told twice.
+	going := func(want, rows int, what string) {
+		t.Helper()
+		end := time.Now().Add(2 * time.Second)
+		for (goingNow(t, k, "music") != want || told() != rows) && time.Now().Before(end) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		time.Sleep(60 * time.Millisecond) // and it stays so: nothing more is on its way
+		if g, n := goingNow(t, k, "music"), told(); g != want || n != rows {
+			t.Fatalf("%s: her director holds music going %d times, want %d; told by the state %d times, want %d", what, g, want, n, rows)
+		}
+	}
+	state := func(on bool) {
+		t.Helper()
+		if err := k.PackageGoing("web-radio", "music", on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state(true)
+	going(1, 1, "started on its screen")
+	state(true)
+	going(1, 1, "the same state said again")
+	state(false)
+	going(0, 2, "stopped on its screen")
+	state(false)
+	going(0, 2, "stopped, said again")
+
+	if st, text := askRadio(k, "RADIO_PLAY"); st != "done" {
+		t.Fatal(st, text)
+	}
+	going(1, 2, "CONTROL: her own play")
+	state(true)
+	going(1, 2, "her own play, and then its state says so")
+	if st, text := askRadio(k, "RADIO_STOP"); st != "done" {
+		t.Fatal(st, text)
+	}
+	state(false)
+	going(0, 2, "her own stop, and then its state says so")
+
+	// a play that is only sent: the state that confirms it comes before her director hears the deed
+	later := make(chan Carried, 1)
+	n.say = func(context.Context) (Carried, error) { return Carried{Status: "sent", Later: later}, nil }
+	if st, text := askRadio(k, "RADIO_PLAY"); st != "sent" {
+		t.Fatal(st, text)
+	}
+	state(true)
+	going(0, 2, "sent, its end not known: what the state says waits")
+	later <- Carried{Status: "confirmed"}
+	close(later)
+	going(1, 2, "the deed confirmed after its state said so")
+
+	// a play whose end is never known (a newer deed took its place): the state says what is
+	state(false)
+	going(0, 3, "stopped on its screen again")
+	never := make(chan Carried)
+	n.say = func(context.Context) (Carried, error) { return Carried{Status: "sent", Later: never}, nil }
+	if st, text := askRadio(k, "RADIO_PLAY"); st != "sent" {
+		t.Fatal(st, text)
+	}
+	state(true)
+	going(0, 3, "sent, not known yet")
+	close(never)
+	going(1, 4, "never known, and its state says that it plays")
+
+	if err := k.UnloadPackage("web-radio"); err != nil {
+		t.Fatal(err)
+	}
+	going(0, 5, "taken away while it plays")
+}
+
+// Only of a class its offers begin or end, and only of a package that is loaded with a delegate.
+func TestOnlyOfAClassThePackageKeeps(t *testing.T) {
+	k := noHome(t, true)
+	radio(t, k, &radioNode{reads: "quiet", say: says("confirmed", "")})
+	for _, c := range []struct{ plugin, class, want string }{
+		{"web-radio", "cooking", `none of its offers begins or ends "cooking"`},
+		{"weather", "music", "no package with a delegate"},
+	} {
+		if err := k.PackageGoing(c.plugin, c.class, true); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s %s: %v", c.plugin, c.class, err)
+		}
+	}
+	time.Sleep(100 * time.Millisecond)
+	if g := goingNow(t, k, "music") + goingNow(t, k, "cooking"); g != 0 {
+		t.Errorf("her director holds %d going", g)
+	}
+	if err := k.PackageGoing("web_radio", "music", false); err != nil { // CONTROL: by its package's name too
+		t.Error(err)
+	}
+}
