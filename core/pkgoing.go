@@ -32,7 +32,10 @@ func (o *ownRules) sent(n int) {
 }
 
 // noted: her director heard this deed happen (Link.Done confirmed, Link.Confirmed): a begin or an end of its class.
-func (o *ownRules) noted(t ontolink.Ticket) {
+// atOnce: its delegate said so in its answer (no state confirmed it later): then what the state said before the deed
+// is older than the deed, and is not to be told after it (a read of the state that waited behind this deed would
+// tell her director that the music she just stopped began). The state read after the deed says what is.
+func (o *ownRules) noted(t ontolink.Ticket, atOnce bool) {
 	if t.Read || t.Class == "" || t.Deed != "begin" && t.Deed != "end" {
 		return
 	}
@@ -41,6 +44,9 @@ func (o *ownRules) noted(t ontolink.Ticket) {
 		o.held = map[string]bool{}
 	}
 	o.held[t.Class] = t.Deed == "begin"
+	if _, said := o.seen[t.Class]; said && atOnce {
+		o.seen[t.Class] = o.held[t.Class]
+	}
 	o.mu.Unlock()
 }
 

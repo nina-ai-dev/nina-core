@@ -63,6 +63,14 @@ func TestHerDirectorHearsWhatAPluginsStateSaysOfItsClass(t *testing.T) {
 	if st, text := askRadio(k, "RADIO_STOP"); st != "done" {
 		t.Fatal(st, text)
 	}
+	// a read of its state from before her stop that waited behind the stop looks only now: it tells nothing
+	k.pk.mu.Lock()
+	own := k.pk.loaded["web_radio"]
+	k.pk.mu.Unlock()
+	own.call.Lock()
+	k.toldGoing(own, "web_radio")
+	own.call.Unlock()
+	going(0, 2, "her own stop, and what its state said before it")
 	state(false)
 	going(0, 2, "her own stop, and then its state says so")
 
