@@ -235,6 +235,7 @@ func (g *Gate) choose(hand func(metishome.ChoiceAnswer) (string, error), shadow 
 			}
 		}
 		v := g.Judge(t, p)
+		defer g.landed(p) // its words' hold opened when it comes back (holdFor)
 		var told string
 		g.rec("claim", p.Turn, map[string]any{"by": "voice", "proposal": p, "turn": t})
 		if v.Outcome == Committed {

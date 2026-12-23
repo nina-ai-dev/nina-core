@@ -114,6 +114,11 @@ type Gate struct {
 	// answers it rather than answering from nothing (G5, Pocket 180: "what's on my calendar tomorrow?" went to the
 	// agenda's card, was refused as a question, and she said "nothing scheduled" with nothing read). nil: none named.
 	Reads func() []string
+	// HoldWait: how long a second call on a quote waits for the call that holds it (0: 15 s). Pocket 213, Q5 K7
+	// (2026-12-23): keep_in_mind and memory came at once on "Keep in mind that Ana904 prefers barley coffee."; the
+	// gate gave the words to keep_in_mind and refused memory as "the same words for two deeds", then keep_in_mind
+	// refused at its own rules, and nothing was kept. One after the other, the same two calls keep it.
+	HoldWait time.Duration
 
 	mu      sync.Mutex
 	cur     *Turn
@@ -123,13 +128,17 @@ type Gate struct {
 	tasks   map[string]string // a delegated task's id → the turn that asked for it
 	force   map[string]string // … → the force of that turn: what the task does on its way is said with it
 	quote   map[string]string // a turn's evidence (normalized) → the deed it was first given for
+	// flying: a quote's deed whose call has not come back yet → closed when it does. A second call on the same words
+	// made while the first is still running waits for it (HoldWait at most): a first that comes back refused did
+	// nothing and frees the words (release); one done keeps them, and the second is asked which.
+	flying  map[string]chan struct{}
 	choices choiceBook
 	n       int // the turns seen
 }
 
 // New: a gate in shadow mode unless enforce.
 func New(enforce bool, rec Recorder) *Gate {
-	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, answers: map[string]string{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string]string{}}
+	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, answers: map[string]string{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string]string{}, flying: map[string]chan struct{}{}}
 }
 
 func (g *Gate) now() float64 {
@@ -287,7 +296,7 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	q := quoteOfCall(p)
 	read := p.Kind == "request" && g.NoDeed != nil && g.NoDeed(p.Tool, p.Args)
 	if first, ok := g.quote[q]; quoted && ok && !read && first != deed(p) {
-		return Verdict{Clarify, "the same words for two deeds: " + first + " and " + deed(p)}
+		return Verdict{Clarify, twoDeeds + first + " and " + deed(p)}
 	}
 	// 5. once
 	k := onceKey(p)
@@ -296,6 +305,9 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	}
 	if quoted && !read {
 		g.quote[q] = deed(p)
+		if _, ok := g.flying[q]; !ok && g.flying != nil {
+			g.flying[q] = make(chan struct{})
+		}
 	}
 	g.once[k] = Verdict{Committed, ""}
 	return Verdict{Committed, ""}
@@ -334,6 +346,9 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 			p.Turn = t.ID
 		}
 		v := g.Judge(t, p)
+		if g.Enforce && v.Outcome == Clarify && strings.HasPrefix(v.Reason, twoDeeds) && g.holdFor(ctx, p) {
+			v = g.Judge(t, p) // the call that held the words came back: refused, they are free; done, still which
+		}
 		claim := map[string]any{"proposal": p, "by": "voice", "speaker": "unresolved"}
 		if g.Observations[p.Tool+" "+str(p.Args["intent"])] {
 			p.Kind = "observation"
@@ -378,6 +393,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		if res != nil && res["status"] == refused { // it did nothing: its words are free for the call it points to
 			g.release(p)
 		}
+		g.landed(p)
 		if name == "delegate" && t != nil && !t.Note {
 			if id := str(res["task"]); id != "" {
 				g.mu.Lock()
@@ -511,6 +527,45 @@ func (g *Gate) release(p Proposal) {
 	defer g.mu.Unlock()
 	if g.quote[q] == deed(p) {
 		delete(g.quote, q)
+	}
+}
+
+// twoDeeds: the reason a second deed on one quote is asked which (4b).
+const twoDeeds = "the same words for two deeds: "
+
+// holdFor: p's quote is held by a call still running: wait for it to come back (HoldWait at most, or ctx). → whether
+// it came back, so p is judged again.
+func (g *Gate) holdFor(ctx context.Context, p Proposal) bool {
+	g.mu.Lock()
+	ch := g.flying[quoteOfCall(p)]
+	g.mu.Unlock()
+	if ch == nil {
+		return false // the holder came back already: its verdict stands
+	}
+	wait := g.HoldWait
+	if wait <= 0 {
+		wait = 15 * time.Second
+	}
+	tm := time.NewTimer(wait)
+	defer tm.Stop()
+	select {
+	case <-ch:
+		return true
+	case <-tm.C:
+	case <-ctx.Done():
+	}
+	return false
+}
+
+// landed: p's call came back; a call waiting on its words goes on (holdFor). Only the holder's return opens it: the
+// words still its deed's (done), or free (refused, release).
+func (g *Gate) landed(p Proposal) {
+	q := quoteOfCall(p)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if ch, ok := g.flying[q]; ok && (g.quote[q] == "" || g.quote[q] == deed(p)) {
+		close(ch)
+		delete(g.flying, q)
 	}
 }
 
