@@ -130,11 +130,11 @@ func TestOnlyOfAClassThePackageKeeps(t *testing.T) {
 func TestAKnownClassIsHerDirectors(t *testing.T) {
 	k := noHome(t, true)
 	for class, want := range map[string]bool{"music": true, "weather": true, "feed": true, "climate": true, "wether": false, "": false, "begin": false, "Music": false} {
-		if got := k.KnownClass(class); got != want {
-			t.Errorf("%q: %v, want %v", class, got, want)
+		if got, asked := k.KnownClass(class); got != want || !asked {
+			t.Errorf("%q: %v (asked %v), want %v", class, got, asked, want)
 		}
 	}
-	if (&Core{}).KnownClass("music") {
-		t.Error("with no director music is a class")
+	if known, asked := noHome(t, false).KnownClass("music"); known || asked {
+		t.Errorf("with no director: known %v, asked %v", known, asked)
 	}
 }

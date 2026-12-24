@@ -158,8 +158,12 @@ func (k *Core) tellGoing(name, class string, going bool, cause string) {
 }
 
 // KnownClass: name is one of her classes, by her loaded director's own table (the one her attention and her judging
-// read; no second list). No director: false. A plugin that only reads brings no rules, and says in its own file what
-// class its tools are about (the car's nina/tools.yaml about:, revisor's line on s-249cf2bd): its host asks here.
-func (k *Core) KnownClass(name string) bool {
-	return k.gate != nil && atomName(name) && k.gate.L.T.Classes[name]
+// read; no second list). asked is false when she has no director: then nobody can say, and nothing of hers reads a
+// class either. A plugin that only reads brings no rules, and says in its own file what class its tools are about (the
+// car's nina/tools.yaml about:, revisor's line on s-249cf2bd): its host asks here.
+func (k *Core) KnownClass(name string) (known, asked bool) {
+	if k.gate == nil {
+		return false, false
+	}
+	return atomName(name) && k.gate.L.T.Classes[name], true
 }
