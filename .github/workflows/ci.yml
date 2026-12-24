@@ -14,7 +14,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # on main a run that has begun ENDS, and of those that wait only the newest stays (ivx-controller, 24 December
+  # 2026: cancelled by each newer push, no run confirmed a state of main); elsewhere a newer push ends the older run
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   PIN_METIS_LANG: ff9f8af65408ac86c07d464e632c35f1d78cc15f   # metisc and libmetis_rt (as nina-live's)
