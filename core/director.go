@@ -1,6 +1,8 @@
 package core
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -49,6 +51,19 @@ func (k *Core) OpenDirector(c DirectorConfig) error {
 	g.L.Log = func(c ontolink.Crossing) {
 		k.Log.Append(k.Cfg.Now(), "ontology", "crossing", "", "", map[string]any{"from": c.From, "to": c.To, "what": c.What, "cause": c.Cause}, 1)
 		k.packageCrossing(c)
+	}
+	// what a person had done, for a withdrawal to take back after she starts again as it would have before: kept in
+	// her log and given back, as with a home (gate.go; revisor, s-9421bfa0 step 4, finding 10e: in the car nothing was)
+	if ev, ok, err := k.Log.Latest(context.Background(), "ontology", "done-deeds"); err == nil && ok {
+		var d struct {
+			Deeds []ontolink.DoneDeed `json:"deeds"`
+		}
+		if json.Unmarshal(ev.Data, &d) == nil {
+			g.L.RememberDone(d.Deeds)
+		}
+	}
+	g.L.Kept = func(ds []ontolink.DoneDeed) {
+		k.Log.Append(k.Cfg.Now(), "ontology", "done-deeds", "", "", map[string]any{"deeds": ds}, 1)
 	}
 	k.gate, k.own = g, &ownDirector{m: m}
 	return nil

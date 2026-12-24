@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -176,5 +178,43 @@ func TestAPackagesThingIsOfATypeOfItsPort(t *testing.T) {
 	}
 	if err := noHome(t, false).PackageThing("web-radio", "kitchen", kind); err == nil {
 		t.Error("with no director a thing was declared")
+	}
+}
+
+// What a person had done is hers to take back with a word after she starts again too, where she has no home (the
+// car): kept in her log each time it changes, and given back to her link when her director is opened. Revisor's
+// finding 10e (s-9421bfa0 step 4): in the car nothing of it was kept.
+func TestWhatAPersonHadDoneIsKeptOverARestartWithNoHome(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "nina.db")
+	start := func() (*Core, func()) {
+		L, err := nlog.Open(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := Open(context.Background(), Config{Log: L, NoHome: true, Root: t.TempDir(), Temperament: "-"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		openDirector(t, k)
+		return k, func() { L.Close() }
+	}
+	k, stop := start()
+	if got := k.gate.L.DoneDeeds(); len(got) != 0 {
+		t.Fatalf("CONTROL, a first start: %+v", got)
+	}
+	n := &radioNode{reads: "sounding", say: func(context.Context) (Carried, error) { return Carried{Status: "confirmed"}, nil }}
+	radio(t, k, n)
+	if st, text := askRadio(k, "RADIO_PLAY"); st != "done" {
+		t.Fatalf("the play: %s %q", st, text)
+	}
+	before := k.gate.L.DoneDeeds()
+	if len(before) != 1 || before[0].Plugin != "web_radio" || before[0].Class != "music" || before[0].Deed != "begin" {
+		t.Fatalf("what her link holds as done: %+v", before)
+	}
+	stop()
+	k, stop = start() // she starts again, on the same log
+	defer stop()
+	if got := k.gate.L.DoneDeeds(); !reflect.DeepEqual(got, before) {
+		t.Errorf("after her restart: %+v, want %+v", got, before)
 	}
 }
