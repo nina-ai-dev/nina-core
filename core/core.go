@@ -95,6 +95,11 @@ type Config struct {
 	Packages   []string // default metishome.DomainPackages: the domain's the product registered
 	Composed   bool
 	NoHome     bool // a binding with an unavailable image: voice and tasks without a home world or rules
+	// NoStandingYes: here a question of hers is answered yes or no, for this deed and this moment. The standing yes
+	// ("always") is neither offered on a card, nor named to her model, nor taken from a tap or from a person's
+	// words. A deployment's word (a car where every screen and every turn is the owner's: a standing permission
+	// would be given in the owner's name by whoever reaches the glass, and outlasts the trip; s-6cc9d47a).
+	NoStandingYes bool
 	// Escalate: a goal for the task runner goes through the escalate package's rules (the redesign's step 6:
 	// its card replaces the voice's delegate); off, its card is hidden and it starts no task
 	Escalate bool

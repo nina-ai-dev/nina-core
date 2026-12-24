@@ -211,7 +211,7 @@ func (k *Core) HoldDoubted(ctx context.Context, plugin, tool, deed, class string
 		}})
 	switch {
 	case slices.Contains(k.Asking(), id): // open: her card asks it
-		return d.o.Asking() + " Ask the person this, once. Her screens show it as a card (yes, no, always); it goes only on the person's own yes.", true
+		return d.o.Asking() + " Ask the person this, once. Her screens show it as a card (" + k.answersInWords(", ") + "); it goes only on the person's own yes.", true
 	case carried != "": // her rules' own yes (the owner near): done at once
 		return carried, true
 	}

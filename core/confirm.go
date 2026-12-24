@@ -140,9 +140,9 @@ func (k *Core) HoldForConfirmation(h Held) string {
 	k.publishConfirms()
 	if !h.Spoken {
 		k.View.SayKey("security", "important+ask", askKey(h.ID), fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
-			"what: %s They answer yes, no, or always, in their own words or on your screen's card. Their answer is "+
+			"what: %s They answer %s, in their own words or on your screen's card. Their answer is "+
 			"theirs: you cannot give it, and nothing you call answers it; call nothing for it, and do not ask for it again "+
-			"by calling the tool again.", h.Tool, firstNonEmpty(h.Ask, "may you "+h.What+"?")))
+			"by calling the tool again.", h.Tool, firstNonEmpty(h.Ask, "may you "+h.What+"?"), k.answersInWords(", or ")))
 	}
 	k.loop.mu.Lock()
 	k.loop.askedN++ // a person was asked: a round's gain that is neither progress nor waste (pursuit.go)
@@ -202,7 +202,7 @@ func (k *Core) ConfirmFromLater(via, words string) bool {
 
 // answerFor: the newest open question and the answer the words are to it (nil: not an answer, or none open).
 func (k *Core) answerFor(words string) (*asking, string) {
-	choice := answerIn(words)
+	choice := answerIn(words, !k.Cfg.NoStandingYes)
 	if choice == "" {
 		return nil, ""
 	}
@@ -240,8 +240,8 @@ func (k *Core) ConfirmTap(card, choice string) error {
 	if a == nil {
 		return fmt.Errorf("no question waits for this answer")
 	}
-	if choice != ConfirmYes && choice != ConfirmNo && choice != ConfirmAlways {
-		return fmt.Errorf("an answer is yes, no or always")
+	if !slices.Contains(k.confirmAnswers(), choice) {
+		return fmt.Errorf("an answer is %s", k.answersInWords(" or "))
 	}
 	k.markUnlessMarked(ConfirmCard+a.ID, a.ID, CardAnswered, choice, ByTap)
 	k.answerConfirmAs(a, choice, ViaRoom, true)
@@ -350,6 +350,24 @@ func askKey(id string) string { return "ask:" + id }
 // the answer's own turn (ConfirmSaysTaken).
 func doneKey(id string) string { return "done:" + id }
 
+// confirmAnswers: what a question of hers may be answered with here: yes, no, and the standing yes unless the
+// deployment has none (Cfg.NoStandingYes).
+func (k *Core) confirmAnswers() []string {
+	if k.Cfg.NoStandingYes {
+		return []string{ConfirmYes, ConfirmNo}
+	}
+	return []string{ConfirmYes, ConfirmNo, ConfirmAlways}
+}
+
+// answersInWords: confirmAnswers as her words name them: "yes, no, or always", "yes or no".
+func (k *Core) answersInWords(last string) string {
+	a := k.confirmAnswers()
+	if len(a) == 2 {
+		return a[0] + " or " + a[1]
+	}
+	return strings.Join(a[:len(a)-1], ", ") + last + a[len(a)-1]
+}
+
 // ConfirmCards: the questions open now, each a card with yes, no and always (her plans' card).
 func (k *Core) ConfirmCards() []metishome.ChoiceCard {
 	k.confirm.mu.Lock()
@@ -359,9 +377,12 @@ func (k *Core) ConfirmCards() []metishome.ChoiceCard {
 		return nil
 	}
 	for _, a := range k.confirm.open {
+		var options []metishome.ChoiceOption
+		for _, id := range k.confirmAnswers() {
+			options = append(options, metishome.ChoiceOption{ID: id, Meaning: id})
+		}
 		cards = append(cards, metishome.ChoiceCard{Member: "security", Generation: a.ID, ChoiceOffer: metishome.ChoiceOffer{
-			ID: ConfirmCard + a.ID, Premises: []string{a.question(), a.asked()},
-			Options: []metishome.ChoiceOption{{ID: ConfirmYes, Meaning: "yes"}, {ID: ConfirmNo, Meaning: "no"}, {ID: ConfirmAlways, Meaning: "always"}}}})
+			ID: ConfirmCard + a.ID, Premises: []string{a.question(), a.asked()}, Options: options}})
 	}
 	return cards
 }
@@ -404,7 +425,9 @@ func has(out []string, name, deed, class string) bool {
 // answerIn: the answer the words are, when they are one: a short turn that says yes, no or always and nothing that
 // turns it ("yes, share it", "no, leave it", "always"); else "" (a longer turn, or one that says both, is not taken:
 // she still waits, and the person can say it plainly or tap the card).
-func answerIn(words string) string {
+// standing: the standing yes is an answer here (Cfg.NoStandingYes: it is not, and its word is no word of an answer:
+// "always" alone answers nothing, "yes, always" is a yes for this once).
+func answerIn(words string, standing bool) string {
 	w := strings.Fields(strings.ToLower(nonWord.ReplaceAllString(words, " ")))
 	if len(w) == 0 || len(w) > 6 {
 		return ""
@@ -416,7 +439,7 @@ func answerIn(words string) string {
 	// a verb of the person's own (cancel, stop) is a request of theirs, never an answer: "Cancel the tea timer." with a
 	// question open was taken as its no and refused (claudia, Pocket 184, S7); a plain no still answers
 	no := in("no", "nope", "don't", "dont", "not", "deny", "nu")
-	always := in("always", "mereu", "întotdeauna")
+	always := standing && in("always", "mereu", "întotdeauna")
 	switch {
 	case always && !no:
 		return ConfirmAlways

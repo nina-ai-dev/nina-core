@@ -106,6 +106,81 @@ func TestAHeldCallGoesOnlyOnAPersonsAnswer(t *testing.T) {
 	}
 }
 
+// A deployment without the standing yes (Cfg.NoStandingYes: a car, where every screen and every turn is the owner's
+// today): a question of hers is answered yes or no, for this deed and this moment. "Always" is not on her card, not
+// in the words her model is given, not taken from a tap, and no word of an answer when a person says it: said alone
+// she still waits; with a yes it is a yes for this once.
+func TestWithNoStandingYesAQuestionIsYesOrNo(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	r.k.Cfg.NoStandingYes = true
+	var answered []string
+	held := func(id string) Held {
+		return Held{ID: id, Demander: "provider", Plugin: "google", Tool: "google_doc_share", Deed: "publish", Class: "record",
+			What:   "share the document Nina archive test with one person, to read",
+			Answer: func(choice string) (string, error) { answered = append(answered, id+":"+choice); return "done", nil }}
+	}
+	notes := func() string {
+		r.v.mu.Lock()
+		defer r.v.mu.Unlock()
+		return strings.Join(r.v.notes, "\n")
+	}
+	if got := r.k.HoldForConfirmation(held("c-1")); got != "asked" {
+		t.Fatal(got)
+	}
+	if n := notes(); !strings.Contains(n, "They answer yes or no, in their own words") || strings.Contains(strings.ToLower(n), "always") {
+		t.Errorf("what her model is given: %s", n)
+	}
+	c := r.k.ConfirmCards()
+	if len(c) != 1 || len(c[0].Options) != 2 || c[0].Options[0].ID != ConfirmYes || c[0].Options[1].ID != ConfirmNo {
+		t.Fatalf("her plans' card: %+v", c)
+	}
+	var view *CardView
+	for _, v := range r.k.openViews() {
+		if v.Kind == "confirm" {
+			view = &v
+		}
+	}
+	if view == nil || len(view.Options) != 2 || view.Options[0].Label != "Yes, this once" || view.Options[1].Label != "No" {
+		t.Fatalf("her card's view: %+v", view)
+	}
+	// a tap of an option the card does not have, by either door
+	if _, err := r.k.CardAnswer(view.Card, view.Generation, ConfirmAlways); err == nil {
+		t.Error("a tap of always was taken by her card")
+	}
+	if err := r.k.ConfirmTap(view.Card, ConfirmAlways); err == nil || !strings.Contains(err.Error(), "an answer is yes or no") {
+		t.Errorf("a tap of always at her confirm's own door: %v", err)
+	}
+	// the word said: alone it answers nothing, by the room or by a direct message
+	for _, via := range []string{ViaRoom, ViaDirect} {
+		for _, words := range []string{"always", "Always.", "mereu"} {
+			if r.k.ConfirmFrom(via, words) {
+				t.Errorf("%q by %s was taken as an answer", words, via)
+			}
+		}
+	}
+	if len(answered) != 0 || len(r.k.ConfirmCards()) != 1 {
+		t.Fatalf("she still waits: answered %v, cards %d", answered, len(r.k.ConfirmCards()))
+	}
+	// with a yes: a yes for this once, and the next deed like it is asked again
+	if !r.k.ConfirmFrom(ViaRoom, "yes, always") || len(answered) != 1 || answered[0] != "c-1:yes" {
+		t.Fatalf("yes, always: %v", answered)
+	}
+	if got := r.k.HoldForConfirmation(held("c-2")); got != "asked" || len(r.k.ConfirmCards()) != 1 {
+		t.Fatalf("the same deed again after 'yes, always': %s, cards %d: a standing yes was kept", got, len(r.k.ConfirmCards()))
+	}
+	if !r.k.ConfirmFrom(ViaRoom, "no") || len(answered) != 2 || answered[1] != "c-2:no" {
+		t.Errorf("a no: %v", answered)
+	}
+	for words, want := range map[string]string{"always": "", "yes, always": ConfirmYes, "yes": ConfirmYes, "no": ConfirmNo, "not always": ConfirmNo, "yes no": ""} {
+		if got := answerIn(words, false); got != want {
+			t.Errorf("%q with no standing yes: %q, want %q", words, got, want)
+		}
+	}
+}
+
 // What a person's words answer (D1; slice 3 makes it the card's choose).
 func TestAnAnswerIsAShortTurn(t *testing.T) {
 	for words, want := range map[string]string{"Yes": ConfirmYes, "yes, share it": ConfirmYes, "OK go ahead": ConfirmYes,
@@ -114,7 +189,7 @@ func TestAnAnswerIsAShortTurn(t *testing.T) {
 		"please share the document with my other account and then read me the list": "",
 		// a request of the person's own, with a question open, is no answer (claudia, Pocket 184, S7)
 		"Cancel the tea timer.": "", "Nina, cancel all the timers.": "", "stop the music": ""} {
-		if got := answerIn(words); got != want {
+		if got := answerIn(words, true); got != want {
 			t.Errorf("%q: %q, want %q", words, got, want)
 		}
 	}

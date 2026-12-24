@@ -109,7 +109,7 @@ func (k *Core) openViews() []CardView {
 		}
 		v := CardView{Card: ConfirmCard + a.ID, Generation: a.ID, Kind: "confirm", Question: a.asked(),
 			Opened: a.at, Until: a.at + confirmOpen}
-		for _, id := range []string{ConfirmYes, ConfirmNo, ConfirmAlways} {
+		for _, id := range k.confirmAnswers() {
 			v.Options = append(v.Options, CardOption{ID: id, Label: confirmLabels[id]})
 		}
 		out = append(out, v)
