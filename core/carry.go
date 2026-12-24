@@ -39,9 +39,18 @@ type Delegate func(ctx context.Context, verb string, f ontolink.Frame) (Carried,
 // it was (its force) and where that reading comes from (its quote), as her dialogue gate named them, go to her director
 // with the question, as with a deed of one of her modules' tools (judgeDeed), and never to the plugin. A deed her
 // director doubts is held for the person's yes (holdCarried): then text is the question, and o is still doubted.
-func (k *Core) carryOut(ctx context.Context, own *ownRules, role, name, verb string, f ontolink.Frame) (o ontolink.Outcome, text string, err error) {
+//
+// Before her director, a deed of a class that a package judges is put to that package (judgeStep), and what it said
+// goes with the deed to its call, now or at the person's yes: a held deed is judged once, when it is asked.
+func (k *Core) carryOut(ctx context.Context, own *ownRules, from, role, name, verb string, f ontolink.Frame) (o ontolink.Outcome, text string, err error) {
 	own.call.Lock() // one at a time: its readings, its rules and its call are one deed's
-	said, ask := dialoguegate.SaidOf(ctx), f
+	said := dialoguegate.SaidOf(ctx)
+	j, f, end, words := k.judgeStep(ctx, own, from, role, name, verb, f, said.Force)
+	if end != nil {
+		own.call.Unlock()
+		return *end, words, nil
+	}
+	ask := f
 	if said.Force != "" || said.Quote != "" {
 		ask = maps.Clone(f)
 		if said.Force != "" {
@@ -59,20 +68,21 @@ func (k *Core) carryOut(ctx context.Context, own *ownRules, role, name, verb str
 		return o, "", nil
 	case err == nil && o.Status == "doubted" && !t.Expires.IsZero(): // held: a yes may release it until then
 		own.call.Unlock() // the yes comes later, or never: nothing of this deed is under way
-		return k.holdCarried(ctx, own, name, verb, f, t, o)
+		return k.holdCarried(ctx, own, name, verb, f, t, o, j)
 	case err != nil || o.Status != "admitted":
 		own.call.Unlock()
 		return o, "", err
 	}
 	defer own.call.Unlock()
-	return k.carryRest(own, name, verb, f, t)
+	return k.carryRest(own, name, verb, f, t, j)
 }
 
 // holdCarried: a deed of a package with a delegate that her director doubted, asked of the person as a doubted deed of
 // a module's tool is (HoldDoubted): the ticket is kept, their yes releases it (Link.Confirm), and the yes makes the
 // rest of the deed: its rules on readings taken then, the one call, what became of it. A no drops it. → the doubt and
 // the question for whoever called; or, when her rules let it go at once, what became of the deed.
-func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string, f ontolink.Frame, t ontolink.Ticket, doubt ontolink.Outcome) (o ontolink.Outcome, text string, err error) {
+// j: what its judge said when it was asked: as old as the question, and the yes is called on it (judged once).
+func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string, f ontolink.Frame, t ontolink.Ticket, doubt ontolink.Outcome, j Judged) (o ontolink.Outcome, text string, err error) {
 	args := map[string]any{}
 	for key, v := range f {
 		args[key] = v
@@ -98,7 +108,7 @@ func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string
 				return "", fmt.Errorf("her rules did not release it (%s)", firstNonEmpty(ro.Reason, ro.Status))
 			}
 			own.call.Lock()
-			o, text, err = k.carryRest(own, name, verb, f, rt)
+			o, text, err = k.carryRest(own, name, verb, f, rt, j)
 			own.call.Unlock()
 			went = true
 			status, words := packageWords(name, verb, o, text, err)
@@ -123,7 +133,11 @@ func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string
 
 // carryRest: a deed her director let through, with own.call held: the plugin's own rules on readings taken now, the
 // delegate's one call, and what became of it told to her director.
-func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t ontolink.Ticket) (o ontolink.Outcome, text string, err error) {
+//
+// j: what the deed's judge said of it (judge.go). THE SAME CHECK AS AT THE STEP (B): a deed of a judged class is not
+// called unless j says that its judge let it go on. Every way to this call must hand it over; its zero value says that
+// nothing was asked, and ends the deed.
+func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t ontolink.Ticket, j Judged) (o ontolink.Outcome, text string, err error) {
 	deed := func(status, reason string) ontolink.Outcome {
 		return ontolink.Outcome{Status: status, Reason: reason, Deed: t.Deed, Class: t.Class}
 	}
@@ -133,6 +147,12 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 		if e != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "core", "package deed", e.Error())
 		}
+	}
+	if !t.Read && !k.judgedAtCall(t.Class, j) {
+		settle("declined")
+		k.packageLog("judged", map[string]any{"plugin": name, "verb": verb, "deed": t.Deed, "class": t.Class, "judge": j.By,
+			"went": false, "why": "not_judged"})
+		return deed("declined", "not_judged"), "", nil
 	}
 	cmd := own.p.Bridge.Offers[verb].Cmd
 	if t.Read {

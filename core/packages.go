@@ -50,6 +50,10 @@ type ownRules struct {
 	held, seen map[string]bool
 	out        int
 	gone       bool
+	// A judge (judge.go), while her core asks it: asking, her core's frame for its readings; reported, what its
+	// rules reported of that question.
+	asking   ontolink.Frame
+	reported []string
 }
 
 func (o *ownRules) setValues(v ontolink.Frame) {
@@ -58,9 +62,12 @@ func (o *ownRules) setValues(v ontolink.Frame) {
 	o.mu.Unlock()
 }
 
-func (o *ownRules) report(string) ontolink.Frame {
+func (o *ownRules) report(r string) ontolink.Frame {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if o.asking != nil {
+		o.reported = append(o.reported, r)
+	}
 	f := ontolink.Frame{}
 	for k, v := range o.values {
 		f[k] = v
@@ -83,6 +90,10 @@ type packages struct {
 	asking string               // the words of the call being asked now (calls are one at a time: Home.Hold)
 	told   bool                 // what was going before her restart: said once
 	dirs   map[string]string    // each package's folder (its intent.yaml: the card, and the rules that ask, asksOf)
+	// judges: each package that said it judges, kept when it is refused or taken away; judged: a class → the package
+	// that judges its deeds, there or not (judge.go)
+	judges map[string]*aJudge
+	judged map[string]string
 }
 
 // LoadPackage checks an installed plugin's package and puts it beside her domains. Refused, with the reason: without
@@ -99,13 +110,36 @@ func (k *Core) LoadPackage(pp PluginPackage) error {
 	if already {
 		return nil
 	}
+	// What it judges is read first and kept whatever becomes of the package (judge.go, A): a judge that is refused
+	// below shuts its classes, it does not open them.
+	judges, err := ReadJudges(pp.Pkg.Dir)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	if judges != nil {
+		if err := k.enterJudge(name, judges); err != nil {
+			return err
+		}
+	}
+	refused := func(err error) error {
+		if judges != nil {
+			k.refuseJudge(name, err.Error())
+		}
+		return err
+	}
 	card, err := metishome.ToolForDir(pp.Pkg.Dir, name)
 	if err != nil {
-		return fmt.Errorf("%s: its card: %w", name, err)
+		return refused(fmt.Errorf("%s: its card: %w", name, err))
 	}
 	p, err := ontolink.Load(k.gate.L.T, pp.Pkg)
 	if err != nil {
-		return err
+		return refused(err)
+	}
+	if judges != nil {
+		if why := judges.fits(p.Bridge, pp.Carry != nil); len(why) > 0 {
+			p.M.Close()
+			return refused(fmt.Errorf("%s: %s", name, strings.Join(why, "; ")))
+		}
 	}
 	own := &ownRules{plugin: pp.Plugin, p: p}
 	p.Readings = k.readingsOf(name, p.Bridge, pp.Read, own)
@@ -115,7 +149,7 @@ func (k *Core) LoadPackage(pp PluginPackage) error {
 	if pp.Carry != nil {
 		if len(p.Bridge.Reports) > 0 || p.Bridge.Told != nil { // the link's work after an act it runs itself
 			p.M.Close()
-			return fmt.Errorf("%s: its rules report or its host is told (host.yaml), which a package with a delegate does not have yet", name)
+			return refused(fmt.Errorf("%s: its rules report or its host is told (host.yaml), which a package with a delegate does not have yet", name))
 		}
 		own.carry, own.linked = pp.Carry, &ontolink.Plugin{Bridge: p.Bridge}
 		linked = own.linked
@@ -123,7 +157,7 @@ func (k *Core) LoadPackage(pp PluginPackage) error {
 	k.hold(func() { err = k.gate.L.Add(name, linked) })
 	if err != nil {
 		p.M.Close()
-		return err
+		return refused(err)
 	}
 	k.pk.mu.Lock()
 	if k.pk.loaded == nil {
@@ -342,6 +376,11 @@ func (k *Core) readingsOf(name string, b *ontolink.Bridge, read func(context.Con
 		for key, v := range f {
 			frame[key] = v
 		}
+		own.mu.Lock()
+		for key, v := range own.asking { // a judge asked by her core: her core's frame, over anything else (judge.go)
+			frame[key] = v
+		}
+		own.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), ReadingsWait)
 		defer cancel()
 		raw, err := read(ctx, b.Readings.Tool, map[string]any{"verb": verb, "frame": frame})
@@ -413,12 +452,18 @@ func (k *Core) callPackage(ctx context.Context, from, name string, args map[stri
 	if !on {
 		return "refused", fmt.Sprintf("Not done: %s is off (its rules are not loaded). Say so.", name)
 	}
+	// A verb its port says is hosted is her host's to call, never her voice's or a task's: what a hosted verb reads
+	// (a judge's frame, judge.go) is safe only while her model can supply none of it.
+	if own.p.Bridge.Own[verb].Hosted {
+		k.packageLog("call", map[string]any{"plugin": name, "verb": verb, "from": from, "status": "declined", "reason": "hosted"})
+		return "refused", fmt.Sprintf("Not done: %s of %s is not for you to call: it is asked by Nina's own host only. Do not call it again.", strings.ToLower(verb), name)
+	}
 	role := k.asksAs()
 	var o ontolink.Outcome
 	var err error
 	said := "" // a delegate's words for what became of it
 	if own.carry != nil {
-		o, said, err = k.carryOut(ctx, own, role, name, verb, f)
+		o, said, err = k.carryOut(ctx, own, from, role, name, verb, f)
 	} else {
 		k.hold(func() {
 			k.pk.mu.Lock()
@@ -459,6 +504,9 @@ func packageWords(name, verb string, o ontolink.Outcome, said string, err error)
 		return "refused", said
 	case o.Status == "doubted":
 		return "refused", fmt.Sprintf("Not done yet: to %s is not easily taken back, and needs the person's yes. Ask them whether to do exactly this.", what)
+	case o.Status == "declined" && judgeReasons[o.Reason]:
+		words, _ := judgeWords(name, what, o.Reason, said)
+		return "refused", words
 	case o.Status == "declined" && o.Reason == "refused":
 		return "refused", fmt.Sprintf("Not done: %s's own rules did not take it now (to %s: not ready, or not in a state for it). Say so; do not try another way.", name, what)
 	case o.Status == "declined":
