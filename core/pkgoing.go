@@ -190,9 +190,10 @@ func (k *Core) PackageThing(plugin, thing, kind string) error {
 	}
 	if thing == "" {
 		const probe = "\x00" // no name of a thing: declared to be judged by her link's own check, and forgotten
-		err := k.gate.L.Device(name, probe, kind)
-		k.gate.L.Device(name, probe, "")
-		return err
+		if err := k.gate.L.Device(name, probe, kind); err != nil {
+			return fmt.Errorf("%s has no type %s in its port", name, kind) // her link's refusal, without the name that is none
+		}
+		return k.gate.L.Device(name, probe, "")
 	}
 	return k.gate.L.Device(name, thing, kind)
 }

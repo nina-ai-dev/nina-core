@@ -171,7 +171,7 @@ func TestAPackagesThingIsOfATypeOfItsPort(t *testing.T) {
 	if err := k.PackageThing("web-radio", "", kind); err != nil || len(k.gate.L.Plugins["web_radio"].Bridge.Devices) != 0 {
 		t.Errorf("the type alone: %v, %v", err, k.gate.L.Plugins["web_radio"].Bridge.Devices)
 	}
-	if err := k.PackageThing("web-radio", "", "lamp_of_nobody"); err == nil || !strings.Contains(err.Error(), "has no type lamp_of_nobody in its port") {
+	if err := k.PackageThing("web-radio", "", "lamp_of_nobody"); err == nil || err.Error() != "web_radio has no type lamp_of_nobody in its port" {
 		t.Errorf("a type its port does not have, with no thing: %v", err)
 	}
 	if err := noHome(t, false).PackageThing("web-radio", "kitchen", kind); err == nil {
