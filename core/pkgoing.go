@@ -167,3 +167,32 @@ func (k *Core) KnownClass(name string) (known, asked bool) {
 	}
 	return atomName(name) && k.gate.L.T.Classes[name], true
 }
+
+// PackageThing: a loaded package's host says what one of its plugin's things is, by a type of its port (the car's
+// nina/tools.yaml things: kind:), as it learns of the thing; kind "" forgets it. Her link keeps it by the package's
+// name (ontolink Link.Device): a verb over several kinds of thing reads its deed and class from the called thing's.
+// thing "": no thing yet (a host that has not read its plugin's state), only whether its port has the type.
+// An error: no such package, or a type its port does not have.
+func (k *Core) PackageThing(plugin, thing, kind string) error {
+	if k.gate == nil {
+		return fmt.Errorf("%s: she has no director", plugin)
+	}
+	k.pk.mu.Lock()
+	name := ""
+	for n, o := range k.pk.loaded {
+		if n == plugin || o.plugin == plugin {
+			name = n
+		}
+	}
+	k.pk.mu.Unlock()
+	if name == "" {
+		return fmt.Errorf("%s: no package is loaded by that name", plugin)
+	}
+	if thing == "" {
+		const probe = "\x00" // no name of a thing: declared to be judged by her link's own check, and forgotten
+		err := k.gate.L.Device(name, probe, kind)
+		k.gate.L.Device(name, probe, "")
+		return err
+	}
+	return k.gate.L.Device(name, thing, kind)
+}

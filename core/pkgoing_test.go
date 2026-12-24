@@ -138,3 +138,43 @@ func TestAKnownClassIsHerDirectors(t *testing.T) {
 		t.Errorf("with no director: known %v, asked %v", known, asked)
 	}
 }
+
+// A package's host says what one of its things is, by a type of its port; her link keeps it by the package's name. A
+// type the port does not have, and a package that is not loaded, are refused.
+func TestAPackagesThingIsOfATypeOfItsPort(t *testing.T) {
+	k := noHome(t, true)
+	if err := k.PackageThing("web-radio", "kitchen", "radio_set"); err == nil || !strings.Contains(err.Error(), "no package is loaded by that name") {
+		t.Errorf("before it is loaded: %v", err)
+	}
+	radio(t, k, &radioNode{reads: "sounding"})
+	types := k.gate.L.Plugins["web_radio"].Bridge.Types
+	if len(types) == 0 {
+		t.Fatal("the radio's port has no type")
+	}
+	var kind string
+	for kind = range types {
+		break
+	}
+	if err := k.PackageThing("web-radio", "kitchen", kind); err != nil { // by the plugin's name, as its host knows it
+		t.Fatalf("a type of its port (%s): %v", kind, err)
+	}
+	if got := k.gate.L.Plugins["web_radio"].Bridge.Devices["kitchen"]; got != kind {
+		t.Errorf("her link has it as %q, want %q", got, kind)
+	}
+	if err := k.PackageThing("web-radio", "hall", "lamp_of_nobody"); err == nil || !strings.Contains(err.Error(), "has no type lamp_of_nobody in its port") {
+		t.Errorf("a type its port does not have: %v", err)
+	}
+	if err := k.PackageThing("web-radio", "kitchen", ""); err != nil || len(k.gate.L.Plugins["web_radio"].Bridge.Devices) != 0 {
+		t.Errorf("forgotten: %v, %v", err, k.gate.L.Plugins["web_radio"].Bridge.Devices)
+	}
+	// no thing yet: only whether its port has the type, and nothing is kept
+	if err := k.PackageThing("web-radio", "", kind); err != nil || len(k.gate.L.Plugins["web_radio"].Bridge.Devices) != 0 {
+		t.Errorf("the type alone: %v, %v", err, k.gate.L.Plugins["web_radio"].Bridge.Devices)
+	}
+	if err := k.PackageThing("web-radio", "", "lamp_of_nobody"); err == nil || !strings.Contains(err.Error(), "has no type lamp_of_nobody in its port") {
+		t.Errorf("a type its port does not have, with no thing: %v", err)
+	}
+	if err := noHome(t, false).PackageThing("web-radio", "kitchen", kind); err == nil {
+		t.Error("with no director a thing was declared")
+	}
+}
