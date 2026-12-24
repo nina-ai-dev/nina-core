@@ -151,7 +151,7 @@ func (k *Core) endedWith(own *ownRules, name string) {
 	own.mu.Unlock()
 	sort.Strings(ended)
 	for _, class := range ended {
-		k.tellGoing(name, class, false, "it was taken away")
+		k.tellGoing(name, class, false, "its plugin is gone (its package was unloaded)")
 	}
 }
 
