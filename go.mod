@@ -3,7 +3,7 @@ module github.com/nina-ai-dev/nina-core
 go 1.26.0
 
 require (
-	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224065206-3fe31b622e5c
+	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224081731-8179fbd097b8
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261222113418-6fa7ab862c86
 	github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5
