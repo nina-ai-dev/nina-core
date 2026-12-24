@@ -32,6 +32,13 @@ type PluginPackage struct {
 	Read func(ctx context.Context, tool string, args map[string]any) (string, error)
 	// Carry makes the calls its rules let through (carry.go); nil: its acts are its rules' own, on its runtime
 	Carry Delegate
+	// Check: its host's own look at what it declares, once its files are read and before it is taken. An error
+	// refuses it; a judge refused so shuts its classes, as one refused for any other reason does.
+	Check func(*ontolink.Bridge) error
+	// Discreet: its readings are of people where they are. Her log then keeps of a reading that it was answered, or
+	// that it was not: neither its atoms, nor its values, nor which of the verb's declared sets it was (a set's
+	// number is its atoms to anyone who holds its host.yaml), nor an answer's fault, which may quote them.
+	Discreet bool
 }
 
 // ReadingsWait bounds a readings call: it is made inside the link's lock and the home's Hold.
@@ -40,11 +47,13 @@ const ReadingsWait = 2 * time.Second
 type ownRules struct {
 	plugin string // the installed plugin that brought it
 	p      *ontolink.Plugin
-	carry  Delegate         // its calls, when they are made outside its rules
-	linked *ontolink.Plugin // with a delegate, what the link has of it: its port, and no runtime for the link to run
-	call   sync.Mutex       // with a delegate, one call at a time
-	mu     sync.Mutex
-	values ontolink.Frame // the last readings answer's values: its reports' frame (a wait's minutes, an item)
+	// discreet: her log keeps of its readings only that they were answered (PluginPackage.Discreet)
+	discreet bool
+	carry    Delegate         // its calls, when they are made outside its rules
+	linked   *ontolink.Plugin // with a delegate, what the link has of it: its port, and no runtime for the link to run
+	call     sync.Mutex       // with a delegate, one call at a time
+	mu       sync.Mutex
+	values   ontolink.Frame // the last readings answer's values: its reports' frame (a wait's minutes, an item)
 	// With a delegate, what goes on of the classes it begins and ends (pkgoing.go): held, what her director holds as
 	// going; seen, what the plugin's state says; out, its deeds sent whose end is not known yet; gone, unloaded.
 	held, seen map[string]bool
@@ -145,7 +154,13 @@ func (k *Core) LoadPackage(pp PluginPackage) error {
 			return refused(fmt.Errorf("%s: %s", name, strings.Join(why, "; ")))
 		}
 	}
-	own := &ownRules{plugin: pp.Plugin, p: p}
+	if pp.Check != nil {
+		if err := pp.Check(p.Bridge); err != nil {
+			p.M.Close()
+			return refused(fmt.Errorf("%s: %w", name, err))
+		}
+	}
+	own := &ownRules{plugin: pp.Plugin, p: p, discreet: pp.Discreet}
 	p.Readings = k.readingsOf(name, p.Bridge, pp.Read, own)
 	p.Report = own.report
 	p.Told = k.toldOf(name, p.Bridge, pp.Read)
@@ -393,10 +408,18 @@ func (k *Core) readingsOf(name string, b *ontolink.Bridge, read func(context.Con
 			a, err = b.ReadAnswer(verb, []byte(raw))
 		}
 		if err != nil { // no answer: her rules decide without it
-			k.packageLog("readings", map[string]any{"plugin": name, "verb": verb, "error": err.Error()})
+			why := err.Error()
+			if own.discreet {
+				why = "not answered, or with nothing that the verb declares"
+			}
+			k.packageLog("readings", map[string]any{"plugin": name, "verb": verb, "error": why})
 			return nil
 		}
 		own.setValues(a.Values)
+		if own.discreet {
+			k.packageLog("readings", map[string]any{"plugin": name, "verb": verb, "answered": true})
+			return a.Atoms
+		}
 		k.packageLog("readings", map[string]any{"plugin": name, "verb": verb, "atoms": a.Atoms, "values": a.Values})
 		return a.Atoms
 	}

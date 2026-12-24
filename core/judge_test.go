@@ -254,6 +254,108 @@ func TestAJudgedDeedGoesOnOnlyOnItsJudgesWord(t *testing.T) {
 	}
 }
 
+func readingsRows(k *Core) (out []string) {
+	_ = k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == "package-readings" {
+			out = append(out, string(e.Data))
+		}
+		return nil
+	}, "ontology")
+	return out
+}
+
+// A package whose readings are of people where they are (Discreet): her log has that a reading was answered, and
+// nothing of what was answered: no atom, no value, no number of a set, and no fault of an answer that quotes them.
+// The judging's own row is as ever: what was judged and what its judge concluded.
+func TestADiscreetPackagesReadingsAreNotInHerLog(t *testing.T) {
+	load := func(t *testing.T, discreet bool) (*Core, *wardenHost) {
+		t.Helper()
+		k, n, w := noHome(t, true), &soundNode{}, &wardenHost{}
+		if err := k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry}); err != nil {
+			t.Fatal(err)
+		}
+		if err := k.LoadPackage(PluginPackage{Plugin: "warden", Pkg: builtPackage(t, "warden", wardenFiles(wardenJudges)), Read: w.read, Discreet: discreet}); err != nil {
+			t.Fatal(err)
+		}
+		return k, w
+	}
+	ofWarden := func(k *Core) (out []string) {
+		for _, r := range readingsRows(k) {
+			if strings.Contains(r, `"plugin":"warden"`) {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	k, w := load(t, true)
+	if st, _ := playOn(k, "front"); st != "done" {
+		t.Fatal(st)
+	}
+	if st, _ := playOn(k, "back"); st != "refused" {
+		t.Fatal(st)
+	}
+	w.say = func(map[string]any) (string, error) { return `{"atoms":["own_thing","others_thing"]}`, nil } // no declared set
+	if st, _ := playOn(k, "front"); st != "refused" {
+		t.Fatal(st)
+	}
+	rows := ofWarden(k)
+	if len(rows) != 3 || !strings.Contains(rows[0], `"answered":true`) || !strings.Contains(rows[1], `"answered":true`) || !strings.Contains(rows[2], `"error":"not answered`) {
+		t.Fatalf("her log's rows of its readings: %v", rows)
+	}
+	for _, r := range rows {
+		for _, word := range []string{"own_thing", "others_thing", "atoms", "values", "set"} {
+			if strings.Contains(r, word) {
+				t.Errorf("a row of a discreet package's readings has %q: %s", word, r)
+			}
+		}
+	}
+	if j := judgedRows(k); len(j) != 3 || fmt.Sprint(j[0]["reports"]) != "[go_on]" || fmt.Sprint(j[1]["reports"]) != "[refer]" || j[2]["why"] != "judge_silent" {
+		t.Errorf("the judging's own rows: %v", j)
+	}
+	// CONTROL: one that is not discreet is logged as ever, atoms and an answer's fault
+	k, w = load(t, false)
+	playOn(k, "front")
+	w.say = func(map[string]any) (string, error) { return `{"atoms":["own_thing","others_thing"]}`, nil }
+	playOn(k, "front")
+	if rows = ofWarden(k); len(rows) != 2 || !strings.Contains(rows[0], `"atoms":["own_thing"]`) || !strings.Contains(rows[1], "others_thing") {
+		t.Errorf("CONTROL: %v", rows)
+	}
+}
+
+// Its host's own look at what a package declares (Check): an error refuses the package, and a judge refused so shuts
+// its classes, as one refused for any other reason does.
+func TestAHostsCheckRefusesAPackageAndShutsItsClasses(t *testing.T) {
+	k, n := noHome(t, true), &soundNode{}
+	if err := k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry}); err != nil {
+		t.Fatal(err)
+	}
+	var seen [][]string
+	err := k.LoadPackage(PluginPackage{Plugin: "warden", Pkg: builtPackage(t, "warden", wardenFiles(wardenJudges)), Read: (&wardenHost{}).read,
+		Check: func(b *ontolink.Bridge) error {
+			seen = b.Readings.Verbs["WARDEN_JUDGE"]
+			return fmt.Errorf("its host cannot tell others_thing")
+		}})
+	if err == nil || !strings.Contains(err.Error(), "warden: its host cannot tell others_thing") || len(seen) != 3 {
+		t.Fatalf("refused by its host's check: %v (the check saw %v)", err, seen)
+	}
+	if st, text := playOn(k, "front"); st != "refused" || n.made() != 0 {
+		t.Errorf("its class after it was refused: %s %q, %d calls", st, text, n.made())
+	}
+	if rows := judgedRows(k); len(rows) != 1 || rows[0]["why"] != "no_judge" {
+		t.Errorf("her log: %v", rows)
+	}
+	// CONTROL: a check that finds nothing: taken, and its class judged
+	k, n = noHome(t, true), &soundNode{}
+	k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry})
+	if err := k.LoadPackage(PluginPackage{Plugin: "warden", Pkg: builtPackage(t, "warden", wardenFiles(wardenJudges)), Read: (&wardenHost{}).read,
+		Check: func(*ontolink.Bridge) error { return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := playOn(k, "front"); st != "done" || n.made() != 1 {
+		t.Errorf("CONTROL: %s, %d calls", st, n.made())
+	}
+}
+
 // IT CLOSES SHUT, each way. (A): a judge that was refused when it was loaded shuts its classes: what it judges is read
 // before the package is taken, and kept.
 func TestAJudgeThatIsNotThereShutsItsClasses(t *testing.T) {
