@@ -1,6 +1,9 @@
 package core
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 // The car's state as her rules name it (nina-narratives ontology/policy/driving, and the cabin domain's car): exactly
 // one at a time. Unknown is a state of its own and never parked. The embedder's one table maps its source's states
@@ -74,4 +77,39 @@ func (k *Core) CarChanged() {
 		k.Log.Append(k.Cfg.Now(), "confirm", "car", "", "", map[string]any{"car": car, "source": k.carSource(), "concluded": out, "error": errText(err)}, 1)
 	}
 	k.publishConfirms()
+	k.carLater()
+}
+
+// owedWait: how long she waits for a busy director to be told what it is owed before she asks it again how her
+// questions are put. It routes for a beat or a few (her first beats after a start), not for long.
+var owedWait = 6 * time.Second
+
+// carLater: her rules were busy when they were asked how an open question is put. The telling is then owed to them
+// and told late, and what they conclude of it is read by nobody: the question stayed off her screens although the
+// car stands, until the car's state moved. So they are asked again when nothing is owed any more (CarChanged: one
+// look at the car, her screens follow). Asked once more at most per wait; given up after owedWait.
+func (k *Core) carLater() {
+	if k.Cfg.Car == nil || k.gate == nil || k.gate.L.Owed() == 0 {
+		return
+	}
+	k.confirm.mu.Lock()
+	going := k.confirm.again
+	k.confirm.again = true
+	k.confirm.mu.Unlock()
+	if going {
+		return
+	}
+	go func() {
+		free := false
+		for end := time.Now().Add(owedWait); !free && time.Now().Before(end); {
+			time.Sleep(busyPause)
+			free = k.gate.L.Owed() == 0
+		}
+		k.confirm.mu.Lock()
+		k.confirm.again = false
+		k.confirm.mu.Unlock()
+		if free {
+			k.CarChanged()
+		}
+	}()
 }

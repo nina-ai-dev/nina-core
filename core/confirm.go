@@ -87,6 +87,8 @@ type confirmBook struct {
 	open []*asking
 	// unshown: in a car, her rules did not say the open questions may be shown now (car.go): they are said only
 	unshown bool
+	// again: her rules were busy when asked how the questions are put, and are being asked again (car.go)
+	again bool
 }
 
 // Pending: what a held call's Answer gives, as its error, for a yes that was taken and whose deed is asked for and not
@@ -138,6 +140,7 @@ func (k *Core) HoldForConfirmation(h Held) string {
 	k.confirm.open = append(k.confirm.open, &asking{Held: h, at: k.Cfg.Now()})
 	k.confirm.mu.Unlock()
 	k.publishConfirms()
+	k.carLater()
 	if !h.Spoken {
 		k.View.SayKey("security", "important+ask", askKey(h.ID), fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
 			"what: %s They answer %s, in their own words or on your screen's card. Their answer is "+
