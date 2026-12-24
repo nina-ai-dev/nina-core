@@ -859,7 +859,7 @@ func (k *Core) pursuitActed(q, l string, t *tasks.Task) {
 	if k.newsHeld() {
 		k.keepNote("news wish,"+q, note)
 	} else {
-		k.View.Say("rules", "info", note)
+		k.View.Say("rules", "info", note, owed)
 	}
 	k.loopLog("said", map[string]any{"kind": "acted", "quality": q, "level": l, "open": open, "held": k.newsHeld()})
 	if open {

@@ -92,7 +92,7 @@ func (k *Core) greet(empty float64) {
 	// said while she sleeps (fsttm-live's +asleep mark: the microphone stays as it is, she sleeps again after): the
 	// person came in, not near, and nothing of them goes to the cloud for a greeting
 	k.View.Say("presence", "important+asleep", "Somebody has just come in after the place was empty for a while. Greet them in a few words of your own, "+
-		"fitting the time of day; you do not know who it is, so use no name unless they say it. Ask nothing of them.")
+		"fitting the time of day; you do not know who it is, so use no name unless they say it. Ask nothing of them.", nothingLost)
 }
 
 // Small talk: somebody who came in is still here a while later (Cfg.SmallTalkAfter) and nobody has spoken: another
@@ -128,7 +128,7 @@ func (k *Core) lingerAfter(came float64) {
 		if said {
 			k.View.Say("presence", "info", "The person who came in is still here and nobody has spoken. You may offer one short "+
 				"remark of your own from what you know today (shared plans, a promise kept, a topic the community chose); "+
-				"ask nothing private, and let it go if they do not take it up.")
+				"ask nothing private, and let it go if they do not take it up.", nothingLost)
 		}
 	})
 }

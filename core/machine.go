@@ -71,5 +71,7 @@ func (k *Core) overheated() {
 	}
 	k.View.Say("machine", "urgent", "The machine you run on is at "+strconv.FormatFloat(c, 'f', 0, 64)+" °C, past its limit of "+
 		strconv.FormatFloat(limit, 'f', 0, 64)+" °C. Tell the people around now, in a sentence or two: it may slow down or be "+
-		"shut down; ask someone to give it air (open its cupboard or a window, check that nothing covers it).")
+		"shut down; ask someone to give it air (open its cupboard or a window, check that nothing covers it).",
+		"The machine I run on is at "+strconv.FormatFloat(c, 'f', 0, 64)+" °C, past its limit of "+strconv.FormatFloat(limit, 'f', 0, 64)+
+			" °C. It may slow down or be shut down. Please give it air: open its cupboard or a window, and check that nothing covers it.")
 }

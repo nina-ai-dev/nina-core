@@ -57,7 +57,7 @@ func (k *Core) attachHeld() error {
 		// inside a beat or a Hold, so holding waits for the beat, never for itself
 		return k.tellHeld(g, atoms...)
 	}
-	k.Held.Say = func(level, text string) { k.View.Say("held", level, text) }
+	k.Held.Say = func(level, text, words string) { k.View.Say("held", level, text, words) }
 	k.Held.Replan = k.Replan // what her rules know to do about a thing threatened (core/plan.go)
 	return k.Held.Attach(k.World.Schedule(held.Owner), k.World.Watches(held.Owner))
 }

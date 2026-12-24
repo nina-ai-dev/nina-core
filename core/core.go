@@ -273,12 +273,15 @@ type Core struct {
 	Routines    *routines.Host        // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
 	// on her own reach the voice and the tasks through it (view/)
-	View   *view.Port
-	Agenda *agenda.Host
-	Music  *music.Host
-	Glow   *glow.Host // her own glow host (nil: none, or a plugin's)
-	Habits *habits.Host
-	moody  []Moody // the hosts that follow the home's moods (the glow's)
+	View *view.Port
+	// what her voice did not say, in words for the person (unsaid.go)
+	unsaidMu   sync.Mutex
+	unsaidKept []UnsaidNote
+	Agenda     *agenda.Host
+	Music      *music.Host
+	Glow       *glow.Host // her own glow host (nil: none, or a plugin's)
+	Habits     *habits.Host
+	moody      []Moody // the hosts that follow the home's moods (the glow's)
 	// Cognition: the cognition members' world (the redesign's W4), when the composition has them
 	Cognition *cognition.World
 	Taste     *taste.World // the semantic world's taste, as the hosts use it
@@ -387,9 +390,14 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		// the cognition's rules are its bookkeeping (the books' citations): what it has to say is its say command
 		Skip: func(d string) bool { return k.Cognition != nil && slices.Contains(cognition.Members, d) },
 		Log: func(l view.Line, voice, tasks string) {
-			c.Log.Append(c.Now(), "view", l.Source, l.Domain+l.Key, "", map[string]any{"domain": l.Domain, "kind": l.Kind,
-				"key": l.Key, "level": l.Level, "text": l.Text, "voice": voice, "tasks": tasks}, 1)
-		}}
+			d := map[string]any{"domain": l.Domain, "kind": l.Kind, "key": l.Key, "level": l.Level, "text": l.Text,
+				"voice": voice, "tasks": tasks}
+			if l.Words != "" {
+				d["words"] = l.Words
+			}
+			c.Log.Append(c.Now(), "view", l.Source, l.Domain+l.Key, "", d, 1)
+		},
+		Unsaid: func(l view.Line, why string) { k.noteUnsaid(l, why) }}
 	k.Taste = &taste.World{Now: c.Now} // its world is filled in once the world is open
 	var hosts map[string]metishome.HostSpec
 	if (c.Timers || c.Composed) && has("timers") {
@@ -414,7 +422,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 				// a ring is said whether she is talking or asleep (urgent: the next free floor, never
 				// over the person); the rules' own line stays the context's (2026-11-28: as an info
 				// note, a ring was filtered while she was awake and never said)
-				go k.View.Say("timers", "urgent", said)
+				go k.View.Say("timers", "urgent", said, owed) // a ring: its words for the person are not written yet
 			}
 		}, past)
 		hosts = map[string]metishome.HostSpec{"timers": {New: func() metishome.Host { return k.Timers }, Outcomes: timers.Outcomes}}
@@ -677,8 +685,8 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		tc.Tools = append(k.HomeToolsFrom(FromTask), tc.Tools...)
 		tc.World, tc.Log, tc.Now = k.WorldLines, c.Log, c.Now
 		tc.Recall = k.Earlier
-		tc.Round = k.taskRound // a task that is a pursuit's body hears her rules after each step (pursuit.go)
-		tc.Note = func(level, text string) { k.View.Say("tasks", level, text) }
+		tc.Round = k.taskRound                                                                // a task that is a pursuit's body hears her rules after each step (pursuit.go)
+		tc.Note = func(level, text string) { k.View.Say("tasks", level, text, onHerScreens) } // her task's answer is on them
 		if k.Tasks, err = tasks.New(tc); err != nil {
 			return nil, err
 		}
@@ -877,9 +885,11 @@ func (k *Core) surpriseSaid(domain string, r map[string]any, tell bool) {
 	if mention || what != "" {
 		if what != "" { // a device that did not do what it was told (B01-C02): she must not say it did
 			k.View.Say("surprise", level, fmt.Sprintf("Something in the %s surprised you just now: %s. Do not say it did what was asked; "+
-				"say so in a few words when the moment is quiet, and if asked.", domain, what))
+				"say so in a few words when the moment is quiet, and if asked.", domain, what),
+				fmt.Sprintf("Something in the %s surprised me just now: %s.", domain, what))
 		} else {
-			k.View.Say("surprise", level, fmt.Sprintf("Something in the %s surprised you just now (its rules did not expect it). Mention it in a few words when the moment is quiet; the person can ask what surprised you.", domain))
+			k.View.Say("surprise", level, fmt.Sprintf("Something in the %s surprised you just now (its rules did not expect it). Mention it in a few words when the moment is quiet; the person can ask what surprised you.", domain),
+				fmt.Sprintf("Something in the %s surprised me just now: its rules did not expect it.", domain))
 		}
 	}
 }
@@ -2409,7 +2419,7 @@ func (k *Core) openCognition(ctx context.Context, c *Config, hosts *map[string]m
 		// important: the person asked for it (an info note is only context while she is awake); the voice
 		// says it on a free floor, after the person's chance to go on (fsttm's NOTE)
 		k.View.Say("cognition", "important", fmt.Sprintf("Something the person asked you to keep in mind, to bring up when you next "+
-			"talk: %q. Say it now in a few words.", words))
+			"talk: %q. Say it now in a few words.", words), fmt.Sprintf("You asked me to keep this in mind: %q.", words))
 	}
 	if *hosts == nil {
 		*hosts = map[string]metishome.HostSpec{}

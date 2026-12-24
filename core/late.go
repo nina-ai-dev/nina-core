@@ -28,6 +28,7 @@ type lateAsk struct {
 	words   string // what the person said, the request in their words
 	pending bool   // the call answered pending: the outcome is theirs to hear
 	told    string // the outcome, when the rules gave it before the call knew it was pending
+	shown   string // told, in words for the person (lateShown)
 }
 
 // PendingAsked: what her voice is told of a request her rules have not decided yet.
@@ -42,6 +43,16 @@ func lateWords(words, status, text string) string {
 	}
 	return fmt.Sprintf("%s is now answered by the home's rules: %s: %s Tell the person what became of it, in a few "+
 		"words, as done only if it is done.", asked, status, strings.TrimSpace(text))
+}
+
+// lateShown: the same outcome in words for the person (view.Line.Words): what they asked, and what her rules
+// answered, as the rules worded it.
+func lateShown(words, status, text string) string {
+	asked := "What you asked earlier"
+	if q := strings.TrimSpace(words); q != "" {
+		asked = fmt.Sprintf("What you asked earlier (“%s”)", q)
+	}
+	return fmt.Sprintf("%s is answered now: %s: %s", asked, status, strings.TrimSpace(text))
 }
 
 // expect: before her voice's call, its id (a proposal of its own when it has none) is noted with the person's words.
@@ -77,13 +88,13 @@ func (k *Core) lateCalled(id string, o metishome.Outcome) metishome.Outcome {
 		return o
 	}
 	a.pending = true
-	told := a.told
+	told, shown := a.told, a.shown
 	if told != "" {
 		delete(k.late.asked, id)
 	}
 	k.late.mu.Unlock()
 	if told != "" {
-		k.View.Say("home", lateLevel, told)
+		k.View.Say("home", lateLevel, told, shown)
 	}
 	o.Text = PendingAsked
 	return o
@@ -105,14 +116,14 @@ func (k *Core) lateReasoning(r metishome.Reasoning) bool {
 		k.late.mu.Unlock()
 		return false
 	}
-	said := lateWords(a.words, r.Status, r.Text)
+	said, shown := lateWords(a.words, r.Status, r.Text), lateShown(a.words, r.Status, r.Text)
 	if !a.pending {
-		a.told = said // the call may yet answer pending (it gave up as this came)
+		a.told, a.shown = said, shown // the call may yet answer pending (it gave up as this came)
 		k.late.mu.Unlock()
 		return false
 	}
 	delete(k.late.asked, id)
 	k.late.mu.Unlock()
-	k.View.Say(r.Domain, lateLevel, said)
+	k.View.Say(r.Domain, lateLevel, said, shown)
 	return true
 }

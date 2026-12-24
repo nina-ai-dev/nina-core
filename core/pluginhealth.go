@@ -160,16 +160,18 @@ func (k *Core) pluginNews(name, variable, value, ref string) {
 		return
 	}
 	k.health.mu.Unlock()
-	var note string
+	var note, shown string // shown: the same for the person (view.Line.Words)
 	if down {
 		note = "Her " + name + " plugin " + words
 		if ref != "" {
 			note += " (" + ref + ")"
 		}
+		shown = "My" + strings.TrimPrefix(note, "Her") + ": what comes through it cannot be used until it is fixed."
 		note += ": what comes through it (its devices, its readings) cannot be used until it is fixed. Tell the person " +
 			"in one or two sentences what no longer works and what they can do about it; do nothing else for it."
 	} else {
 		note = "Her " + name + " plugin works again: what comes through it can be used. Tell the person in one sentence."
+		shown = "My " + name + " plugin works again."
 	}
 	k.mu.Lock()
 	nobody := k.presenceSeen && !k.presence.Present
@@ -186,5 +188,5 @@ func (k *Core) pluginNews(name, variable, value, ref string) {
 	if k.Log != nil {
 		k.Log.Append(k.Cfg.Now(), "plugin", "news", name, "", map[string]any{"plugin": name, "said": "said", "note": note}, 1)
 	}
-	k.View.Say("plugin", "info", note)
+	k.View.Say("plugin", "info", note, shown)
 }

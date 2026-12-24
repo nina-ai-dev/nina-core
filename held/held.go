@@ -161,8 +161,8 @@ type Host struct {
 	Apply func(sw.Event) error
 	// Tell gives her rules an edge with what the thing is now (nil: no rules, nothing said).
 	Tell func(atoms ...string) ([]string, error)
-	// Say: what she says by herself (its level, the words).
-	Say func(level, text string)
+	// Say: what she says by herself (its level, the text for her model, the same in words for the person).
+	Say func(level, text, words string)
 	// Replan: what her rules know to do about a thing threatened (class, and what threatens it), added to what she
 	// is told to say ("" or nil: nothing); her planner's (core Replan). It does nothing.
 	Replan func(class, by string) string
@@ -634,7 +634,8 @@ func (h *Host) changed(c sw.Changed) {
 		}
 		h.Say("important", fmt.Sprintf("%s says of %s: %s. Tell the person now, in a sentence or two, and say whose word it "+
 			"is (%s's). You may look up what else there is (%s); reserve, buy or let go of nothing yourself.",
-			who(&cp), subject(&cp), cp.Words, who(&cp), cp.Spec.Read)+way)
+			who(&cp), subject(&cp), cp.Words, who(&cp), cp.Spec.Read)+way,
+			fmt.Sprintf("%s says of %s: %s.", who(&cp), subject(&cp), cp.Words))
 	}
 }
 

@@ -41,7 +41,7 @@ func TestTheOnePort(t *testing.T) {
 	p.Deliver(Line{Source: World, Key: "r1.presence", Env: true, Text: "someone in the kitchen"})
 	p.Deliver(Line{Source: World, Key: "metis.scenes", Text: "the scenes concluded night"})
 	p.Deliver(Line{Source: Service, Key: "calendar", Text: "calendar: the dentist at 10"})
-	p.Say("timers", "urgent", "A timer has rung")
+	p.Say("timers", "urgent", "A timer has rung", "")
 	wantV := []string{
 		"context  | lights done: on",
 		"note info | timers noticed: Time's up",
@@ -75,7 +75,7 @@ func TestTheOnePort(t *testing.T) {
 	log = nil
 	q := &Port{Log: p.Log, Voice: func() Voice { return nil }}
 	q.Deliver(Line{Source: Rules, Domain: "lights", Kind: "result", Text: "x"})
-	q.Say("tasks", "info", "y")
+	q.Say("tasks", "info", "y", "")
 	if !reflect.DeepEqual(log, []string{"rules  ", "note  "}) {
 		t.Errorf("without consumers: %q", log)
 	}
@@ -88,8 +88,8 @@ func TestATasksAnswerKeepsItsSources(t *testing.T) {
 	v := &voice{}
 	var logged []string
 	p := &Port{Voice: func() Voice { return v }, Log: func(l Line, voice, tasks string) { logged = append(logged, l.Text) }}
-	p.Say("tasks", "important", "From BBC News: rallies honour a slain chef.")
-	p.Say("timers", "urgent", "A timer has rung")
+	p.Say("tasks", "important", "From BBC News: rallies honour a slain chef.", "")
+	p.Say("timers", "urgent", "A timer has rung", "")
 	want := []string{
 		"note important | Your task's answer: From BBC News: rallies honour a slain chef. (" + KeepSources + ")",
 		"note urgent | A timer has rung",

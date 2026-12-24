@@ -214,7 +214,7 @@ func (k *Core) HoldForConfirmation(h Held) string {
 		k.View.SayKey("security", "important+ask", askKey(h.ID), fmt.Sprintf("Before %s goes, ask the person now, once, exactly "+
 			"this and nothing else: \"%s\" They answer %s, in their own words or on your screen's card. Their answer is "+
 			"theirs: you cannot give it, and nothing you call answers it; call nothing for it, and do not ask for it again "+
-			"by calling the tool again.", h.Tool, heldQuestion(h.What), k.answersInWords(", or ")))
+			"by calling the tool again.", h.Tool, heldQuestion(h.What), k.answersInWords(", or ")), onHerScreens) // her card asks it
 	}
 	k.loop.mu.Lock()
 	k.loop.askedN++ // a person was asked: a round's gain that is neither progress nor waste (pursuit.go)
@@ -406,7 +406,8 @@ func (k *Core) confirmLapse() {
 		out, err := k.tellSecurity(a.question(), atom)
 		k.confirmLog("lapsed", a.Held, map[string]any{"told": atom, "concluded": out, "error": errText(err)})
 		k.settle(a, ConfirmNo, "dropped", "nobody answered")
-		k.View.Say("security", "info", fmt.Sprintf("Nobody answered whether you may %s: say in a few words that you left it.", a.What))
+		k.View.Say("security", "info", fmt.Sprintf("Nobody answered whether you may %s: say in a few words that you left it.", a.What),
+			fmt.Sprintf("Nobody answered whether I may %s, so I left it.", a.What))
 	}
 }
 
@@ -429,17 +430,20 @@ func (k *Core) settle(a *asking, choice, became, why string) string {
 	var pending Pending
 	if errors.As(err, &pending) { // asked for on the yes, and not yet seen to have happened: neither done nor failed
 		k.View.SayKey("security", "important", doneKey(a.ID), fmt.Sprintf("The person said yes, and it is asked for (call "+
-			"nothing for it, not again): you were to %s. %s", h.What, string(pending)))
+			"nothing for it, not again): you were to %s. %s", h.What, string(pending)),
+			fmt.Sprintf("On your yes I have asked for it, and it is not yet seen to have happened: I was to %s.", h.What))
 		return fmt.Sprintf("The yes was taken, and it is asked for, not yet seen to have happened: %s. Do not say that it is done.", h.What)
 	}
 	if err != nil {
-		k.View.Say("security", "important", fmt.Sprintf("The person said yes to %s, but it did not go: %v. Tell them in a sentence.", h.What, err))
+		k.View.Say("security", "important", fmt.Sprintf("The person said yes to %s, but it did not go: %v. Tell them in a sentence.", h.What, err),
+			fmt.Sprintf("You said yes to %s, but it did not go: %v.", h.What, err))
 		return fmt.Sprintf("The yes was taken, but %s did not go: %v.", h.What, err)
 	}
 	// done already, by her host: the deed in words reads as an order ("draft a mail to …"), so it says it is done and
 	// that nothing is to be called (Hestia, 2026-12-13, case 10: the voice drafted again by the name)
 	k.View.SayKey("security", "important", doneKey(a.ID), fmt.Sprintf("The person said yes, and it is already done (call "+
-		"nothing for it, not again): you were to %s. Tell them in a few words that it is done.", h.What))
+		"nothing for it, not again): you were to %s. Tell them in a few words that it is done.", h.What),
+		fmt.Sprintf("On your yes it is done: I was to %s.", h.What))
 	return "Done on the yes: " + h.What + "."
 }
 

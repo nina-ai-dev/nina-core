@@ -10,11 +10,22 @@
 //
 // One place decides, and logs what each consumer got (stream "view"), so the lines that reached
 // the voice and the tasks can be compared from the log.
+//
+// A NOTE HAS WORDS FOR THE PERSON TOO. Its text is written for her model ("... Tell them in a sentence."), which
+// says it in her own words; when her model cannot be reached (no key in a car, no network) the text is of no use to
+// anybody, and what she had to tell was lost: a ring with no key was said by nobody (ivx-image's guest, 24 December
+// 2026). So who makes a note gives the same as a sentence of hers a person can read (Line.Words), and the port
+// says which notes her voice did not say (Unsaid): there is no voice; or her voice took the note and her mind is
+// not reached when its time is over (Reached, Within). Her host shows those words. A note her voice refused by its
+// level is not one of them: that silence is her settings'. Words "" are a decision too: nothing is lost with the
+// note (a greeting), or a screen has it already.
 package view
 
 import (
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Sources of a line.
@@ -34,7 +45,18 @@ type Line struct {
 	Env    bool   // world: an environment line (the tasks' too, keyed in the voice's words)
 	Level  string // note: info | important | urgent
 	Text   string
+	Words  string // note: the same for the person, a sentence of hers as it is read ("": nothing for them)
 }
+
+// Why a note was not said (Unsaid).
+const (
+	NoVoice   = "no voice"  // there is no voice to say it
+	Unreached = "unreached" // her voice took it, and her mind is not reached
+)
+
+// Within: how long her voice has to say a note before the port asks whether her mind is reached (Port.Within 0).
+// An urgent note has a third of it.
+const Within = 30 * time.Second
 
 // Voice is the dialogue as the port reaches it.
 type Voice interface {
@@ -66,7 +88,20 @@ type Port struct {
 	Skip func(domain string) bool
 	// Log: each line and what the voice and the tasks got (nil: not logged)
 	Log func(l Line, voice, tasks string)
+	// Reached: whether her voice's mind is reached now (nil: taken as reached: a voice that cannot say is not known)
+	Reached func() bool
+	// Unsaid: a note with words for the person that her voice did not say, and why (NoVoice, Unreached); once for a
+	// note. nil: nobody is told.
+	Unsaid func(l Line, why string)
+	// Within: see the constant. After: how a wait is kept (nil: time.AfterFunc; a test's clock), its stop returned.
+	Within time.Duration
+	After  func(d time.Duration, f func()) (stop func())
+
+	mu      sync.Mutex
+	waiting map[string]*wait // a keyed note's wait, by its key: Withdraw ends it
 }
+
+type wait struct{ stop func() }
 
 // Deliver puts L through to the consumers. It holds no lock of its own: a voice's note may wait on
 // its engine, which may be in a tool call that delivers a line.
@@ -117,26 +152,98 @@ func (p *Port) Deliver(l Line) {
 			note = func(level, text string) error { return kv.NoteKey(l.Key, level, text) }
 		}
 		vd = deliverVoice(v, l.Key, text, l.Level, note)
+		p.unsaid(l, v == nil, strings.HasPrefix(vd, "note:"))
 	}
 	if p.Log != nil {
 		p.Log(l, vd, td)
 	}
 }
 
-// Say is something she is to say on her own (a ring, a late outcome, a surprise, what she keeps).
-func (p *Port) Say(domain, level, text string) {
-	p.Deliver(Line{Source: Note, Domain: domain, Level: level, Text: text})
+// unsaid: a note with words, after her voice was given it: with no voice it is unsaid at once; taken as a note, it
+// is unsaid if her mind is not reached when its time is over (a note taken as silent context was her level's
+// choice: not unsaid).
+func (p *Port) unsaid(l Line, noVoice, taken bool) {
+	if p.Unsaid == nil || strings.TrimSpace(l.Words) == "" {
+		return
+	}
+	if noVoice {
+		p.Unsaid(l, NoVoice)
+		return
+	}
+	if !taken || p.Reached == nil {
+		return
+	}
+	within := p.Within
+	if within <= 0 {
+		within = Within
+	}
+	if strings.HasPrefix(strings.TrimSpace(l.Level), "urgent") {
+		within /= 3
+	}
+	after := p.After
+	if after == nil {
+		after = func(d time.Duration, f func()) func() { t := time.AfterFunc(d, f); return func() { t.Stop() } }
+	}
+	if l.Key == "" {
+		after(within, func() {
+			if !p.Reached() {
+				p.Unsaid(l, Unreached)
+			}
+		})
+		return
+	}
+	w := &wait{}
+	p.mu.Lock()
+	if old := p.waiting[l.Key]; old != nil && old.stop != nil { // a newer note under the key: the older one's wait ends
+		old.stop()
+	}
+	if p.waiting == nil {
+		p.waiting = map[string]*wait{}
+	}
+	p.waiting[l.Key] = w
+	p.mu.Unlock()
+	stop := after(within, func() {
+		p.mu.Lock()
+		mine := p.waiting[l.Key] == w // not withdrawn, not replaced
+		if mine {
+			delete(p.waiting, l.Key)
+		}
+		p.mu.Unlock()
+		if mine && !p.Reached() {
+			p.Unsaid(l, Unreached)
+		}
+	})
+	p.mu.Lock()
+	w.stop = stop
+	p.mu.Unlock()
+}
+
+// Say is something she is to say on her own (a ring, a late outcome, a surprise, what she keeps): text for her
+// model, words the same for the person ("": nothing for them; the package's words on it).
+func (p *Port) Say(domain, level, text, words string) {
+	p.Deliver(Line{Source: Note, Domain: domain, Level: level, Text: text, Words: words})
 }
 
 // SayKey is Say under a key: Withdraw(key) takes it back (a question the person answered another way, or that lapsed:
 // never said or known after; claudia's addendum 2: a held step's question reached her voice after it was answered).
-func (p *Port) SayKey(domain, level, key, text string) {
-	p.Deliver(Line{Source: Note, Domain: domain, Level: level, Key: key, Text: text})
+func (p *Port) SayKey(domain, level, key, text, words string) {
+	p.Deliver(Line{Source: Note, Domain: domain, Level: level, Key: key, Text: text, Words: words})
 }
 
 // Withdraw takes back what was said under key: the voice's note (KeyedVoice), and its silent line.
 func (p *Port) Withdraw(key string) {
-	if p == nil || p.Voice == nil || key == "" {
+	if p == nil || key == "" {
+		return
+	}
+	p.mu.Lock()
+	if w := p.waiting[key]; w != nil { // taken back: it is not unsaid, it is no longer hers to say
+		delete(p.waiting, key)
+		if w.stop != nil {
+			w.stop()
+		}
+	}
+	p.mu.Unlock()
+	if p.Voice == nil {
 		return
 	}
 	v := p.Voice()

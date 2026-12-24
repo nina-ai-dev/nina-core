@@ -1006,7 +1006,7 @@ func (k *Core) loopSayDone(key, words, why string) string {
 		k.keepNote("done "+key, note)
 		return "done, kept to say"
 	}
-	k.View.Say("rules", "info", note)
+	k.View.Say("rules", "info", note, owed)
 	return "done, said"
 }
 
@@ -1020,7 +1020,7 @@ func (k *Core) loopSayNews(key, words, why string) string {
 		k.keepNote("news "+key, note)
 		return "kept"
 	}
-	k.View.Say("rules", "info", note)
+	k.View.Say("rules", "info", note, owed)
 	return "said"
 }
 
@@ -1823,7 +1823,7 @@ func (k *Core) loopOffer(key, words, why string) string {
 		k.keepNote("idea "+key, note)
 		return "kept"
 	}
-	k.View.Say("rules", "info", note)
+	k.View.Say("rules", "info", note, owed)
 	return "said"
 }
 
@@ -1841,7 +1841,7 @@ func (k *Core) loopSayKept(why string) {
 		return
 	}
 	if len(kept) == 1 && dropped == 0 {
-		k.View.Say("rules", "info", kept[0].note)
+		k.View.Say("rules", "info", kept[0].note, owed)
 		k.loopLog("idea", map[string]any{"how": "said", "kept": true, "why": why})
 		return
 	}
@@ -1856,7 +1856,7 @@ func (k *Core) loopSayKept(why string) {
 	if dropped > 0 {
 		fmt.Fprintf(&b, "\n(%d older ones were dropped: there were too many.)", dropped)
 	}
-	k.View.Say("rules", "info", b.String())
+	k.View.Say("rules", "info", b.String(), owed)
 	k.loopLog("idea", map[string]any{"how": "said", "kept": len(kept), "dropped": dropped, "why": why, "digest": true})
 }
 
@@ -1948,7 +1948,7 @@ func (k *Core) loopAlertSay(words string) string {
 		return "no voice"
 	}
 	k.View.Say("rules", "urgent", "Your home's rules raise an alert: "+words+". Tell the people around now, in a sentence, "+
-		"what it is and what they should do.")
+		"what it is and what they should do.", "An alert of this home's rules: "+words+".")
 	return "said"
 }
 

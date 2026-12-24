@@ -168,7 +168,7 @@ func (k *Core) attendTo(e Entry, how, via string) bool {
 			// important: the person asked by their touch, so it is not hers to bring up by herself, which her
 			// narration level filters (Hestia, 2026-12-14: at "important", an info note was dropped). Quiet is
 			// her rules' to weigh: while it is asked, they say say_later and nothing is told here.
-			k.View.Say("attention", "important", tellOfLine(e))
+			k.View.Say("attention", "important", tellOfLine(e), onHerScreens) // what they touched shows how it is
 		}
 		k.gestureLog("told", it, via, e.Name)
 	}

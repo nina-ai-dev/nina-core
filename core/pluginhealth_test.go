@@ -36,6 +36,15 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	defer func() { rigMap = "" }()
 	r := newRig(t, tasks.All)
 	k := r.k
+	// her mind is not reached: what she has to tell is kept in words for the person (unsaid.go)
+	k.View.Reached = func() bool { return false }
+	k.View.After = func(_ time.Duration, f func()) func() { f(); return func() {} }
+	shown := func() string {
+		if u := k.Unsaid(); len(u) > 0 && u[len(u)-1].Domain == "plugin" {
+			return u[len(u)-1].Words
+		}
+		return ""
+	}
 	for e, st := range map[string]string{"light.test_bedroom": "on", "light.test_study": "off"} {
 		k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: st}}))
 	}
@@ -98,6 +107,10 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	if n, last := notes(); n != 1 || !strings.Contains(last, "is no longer signed in") || !strings.Contains(last, "sign in again") {
 		t.Fatalf("the person told %d times: %q", n, last)
 	}
+	if w := shown(); !strings.HasPrefix(w, "My tuya plugin is no longer signed in") || !strings.Contains(w, "sign in again") ||
+		!strings.HasSuffix(w, ": what comes through it cannot be used until it is fixed.") || strings.Contains(w, "Tell the person") {
+		t.Errorf("the same for the person: %q", w)
+	}
 
 	k.PluginHealth("tuya", "link", "well", "")
 	k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_study", State: "off"}}))
@@ -107,6 +120,9 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if n, last := notes(); n != 2 || !strings.Contains(last, "works again") {
 		t.Fatalf("its way back told: %d, %q", n, last)
+	}
+	if w := shown(); w != "My tuya plugin works again." {
+		t.Errorf("its way back for the person: %q", w)
 	}
 	k.PluginHealth("tuya", "module", "starting", "") // a start is no news
 	time.Sleep(100 * time.Millisecond)

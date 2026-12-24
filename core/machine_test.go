@@ -3,6 +3,7 @@ package core
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nina-ai-dev/nina-core/tasks"
 	semhome "github.com/nina-ai-dev/nina-home/home"
@@ -35,6 +36,8 @@ func TestHerMachineOverheatingIsSaidAtOnceEvenInQuiet(t *testing.T) {
 		r.k.checkMachine()
 	}
 	r.k.Narration("urgent", "settings") // quiet is asked
+	r.k.View.Reached = func() bool { return false }
+	r.k.View.After = func(_ time.Duration, f func()) func() { f(); return func() {} }
 	reading("60")
 	if said() != 0 {
 		t.Fatal("said while cool")
@@ -43,6 +46,11 @@ func TestHerMachineOverheatingIsSaidAtOnceEvenInQuiet(t *testing.T) {
 	reading("81")
 	if n := said(); n != 1 {
 		t.Fatalf("past its limit, quiet asked: said %d times\n%v", n, r.v.notes)
+	}
+	// her mind was not reached (a key missing, no network): the same is kept in words for the person (unsaid.go)
+	if got := r.k.Unsaid(); len(got) != 1 || got[0].Domain != "machine" || !strings.HasPrefix(got[0].Words, "The machine I run on is at ") || !strings.Contains(got[0].Words, " °C, past its limit of 75 °C. ") ||
+		!strings.Contains(got[0].Words, "give it air") || strings.Contains(got[0].Words, "Tell the people") {
+		t.Errorf("past its limit, her mind not reached: kept for the person %+v", got)
 	}
 	reading("60")
 	reading("58")

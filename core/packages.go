@@ -249,7 +249,8 @@ func (k *Core) endedAtRestart() {
 	k.packageLog("ended-at-restart", d)
 	if k.View != nil {
 		go k.View.Say("packages", "important", fmt.Sprintf("You were restarted, and what was going ended with it: %s (its steps are "+
-			"not kept across a restart). Tell the person in a few words, when the moment is quiet, so they can start it again.", strings.Join(what, ", ")))
+			"not kept across a restart). Tell the person in a few words, when the moment is quiet, so they can start it again.", strings.Join(what, ", ")),
+			fmt.Sprintf("I was restarted, and what was going ended with it: %s. It can be started again.", strings.Join(what, ", ")))
 	}
 }
 

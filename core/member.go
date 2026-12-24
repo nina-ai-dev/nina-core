@@ -939,7 +939,7 @@ func (k *Core) memberAskRight(p pursuit, d, c string) {
 	if k.newsHeld() {
 		k.keepNote("news wish,"+p.q, note)
 	} else {
-		k.View.Say("rules", "info", note)
+		k.View.Say("rules", "info", note, owed)
 	}
 	k.loopLog("said", map[string]any{"kind": "asked right", "quality": p.q, "level": p.l, "deed": d, "class": c, "held": k.newsHeld()})
 }

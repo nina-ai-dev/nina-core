@@ -240,7 +240,7 @@ func (k *Core) WhichTap(generation, option string) error {
 		return err
 	}
 	if k.View != nil && strings.TrimSpace(res) != "" {
-		k.View.Say("which", "info", res)
+		k.View.Say("which", "info", res, owed)
 	}
 	return nil
 }

@@ -409,7 +409,7 @@ func (k *Core) stockConcluded(out []string) string {
 		}
 		return "kept"
 	}
-	k.View.Say("stock", "info", note)
+	k.View.Say("stock", "info", note, owed)
 	return "said"
 }
 
@@ -465,7 +465,7 @@ func (k *Core) sayKept(why string) {
 	k.stock.kept = nil
 	k.stock.mu.Unlock()
 	for _, n := range kept {
-		k.View.Say("stock", "info", n)
+		k.View.Say("stock", "info", n, owed)
 		k.stockLog(map[string]any{"note": "said", "kept": true, "why": why})
 	}
 }

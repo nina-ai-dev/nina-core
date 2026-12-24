@@ -52,6 +52,7 @@ type rig struct {
 	told     [][]string
 	conclude []string
 	said     []string
+	shown    []string // the same notes, in words for the person
 	log      []Event
 	s        *fakeSched
 	w        *fakeWatches
@@ -69,7 +70,9 @@ func newRig(t *testing.T, past []Event) *rig {
 	}
 	r.h.Apply = func(e sw.Event) error { r.applied = append(r.applied, e); return nil }
 	r.h.Tell = func(atoms ...string) ([]string, error) { r.told = append(r.told, atoms); return r.conclude, nil }
-	r.h.Say = func(level, text string) { r.said = append(r.said, level+": "+text) }
+	r.h.Say = func(level, text, words string) {
+		r.said, r.shown = append(r.said, level+": "+text), append(r.shown, words)
+	}
 	if err := r.h.Attach(r.s, r.w); err != nil {
 		t.Fatal(err)
 	}
@@ -134,6 +137,11 @@ func TestAJourneyHeldIsReadWatchedToldAndDropped(t *testing.T) {
 		!strings.Contains(r.said[0], "(Transitous's)") || !strings.Contains(r.said[0], "reserve, buy or let go of nothing yourself") ||
 		!strings.HasSuffix(r.said[0], " A WAY.") {
 		t.Fatalf("said: %v", r.said)
+	}
+	// the same in words for the person, should her voice not say it: whose word it is, of what, and the word; no
+	// instruction to her model
+	if len(r.shown) != 1 || r.shown[0] != "Transitous says of the 8:27 to Neustadt: TX 597 from Altstadt Hbf is cancelled." {
+		t.Errorf("in words for the person: %q", r.shown)
 	}
 	if len(replanned) != 1 || replanned[0] != "journey disruption" {
 		t.Fatalf("replanned (CONTROL: not on the firing her rules did not call threatened): %v", replanned)
