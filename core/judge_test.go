@@ -41,7 +41,7 @@ line: "warden: whose thing it is"
 voice: line
 program: warden.llp
 clock: {beats: 1}
-world: {in: [], out: [cmd, own_thing, others_thing, no_thing]}
+world: {in: [], out: [cmd, own_thing, others_thing, no_thing, both_things]}
 `,
 		"intent.yaml": `verbs:
   - {verb: WARDEN_JUDGE, meaning: "whether a deed may go on"}
@@ -62,6 +62,7 @@ pred refused(verb) : warden.
 pred own_thing : warden.                 % readings, one of the three
 pred others_thing : warden.
 pred no_thing : warden.
+pred both_things : warden.               % a judge's bad rule: it says go on and refer at once
 pred go_on : warden.                     % reports
 pred refer : warden.
 stage serve {
@@ -71,6 +72,8 @@ stage serve {
   referred [dyn] : cmd(judge) * $others_thing -o refer * done(judge).
   %% Nothing is known of it.
   unknown [dyn] : cmd(judge) * $no_thing -o refused(judge).
+  %% A bad rule of a judge's own: go on, and another word with it.
+  muddled [dyn] : cmd(judge) * $both_things -o go_on * refer * done(judge).
   %% What it knows.
   look [dyn] : cmd(look) -o done(look).
 }
@@ -90,7 +93,7 @@ gives(go_on, step).
 		"host.yaml": `readings:
   tool: warden_readings
   verbs:
-    WARDEN_JUDGE: [[own_thing], [others_thing], [no_thing]]
+    WARDEN_JUDGE: [[own_thing], [others_thing], [no_thing], [both_things]]
   values: [item, step]
 ` + judges,
 	}
@@ -335,7 +338,7 @@ func TestAHostsCheckRefusesAPackageAndShutsItsClasses(t *testing.T) {
 			seen = b.Readings.Verbs["WARDEN_JUDGE"]
 			return fmt.Errorf("its host cannot tell others_thing")
 		}})
-	if err == nil || !strings.Contains(err.Error(), "warden: its host cannot tell others_thing") || len(seen) != 3 {
+	if err == nil || !strings.Contains(err.Error(), "warden: its host cannot tell others_thing") || len(seen) != 4 {
 		t.Fatalf("refused by its host's check: %v (the check saw %v)", err, seen)
 	}
 	if st, text := playOn(k, "front"); st != "refused" || n.made() != 0 {
@@ -854,6 +857,122 @@ func TestTheJudgesFrameIsGoneAfterTheJudging(t *testing.T) {
 	}
 }
 
+// "classes: music", a word where a list belongs (revisor: a likely slip; as written it refused the judge and LEFT THE
+// CLASS OPEN): read as the one class it says. The judge is taken and judges it.
+func TestAClassSaidAsAWordIsThatClass(t *testing.T) {
+	k, n, w := noHome(t, true), &soundNode{}, &wardenHost{}
+	if err := k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry}); err != nil {
+		t.Fatal(err)
+	}
+	word := strings.Replace(wardenJudges, "classes: [music]", "classes: music", 1)
+	if word == wardenJudges {
+		t.Fatal("the test's declaration has no list to replace")
+	}
+	if err := loadWarden(t, k, w, word); err != nil {
+		t.Fatalf("classes: music: %v", err)
+	}
+	if st, text := playOn(k, "back"); st != "refused" || text != "Not done: that one is somebody else's. Ask them." || n.made() != 0 || w.asked() != 1 {
+		t.Errorf("a deed of the class said as a word: %s %q, %d calls, its judge asked %d times", st, text, n.made(), w.asked())
+	}
+	if st, _ := playOn(k, "front"); st != "done" || n.made() != 1 {
+		t.Errorf("CONTROL: the thing its judge lets through: %s, %d calls", st, n.made())
+	}
+}
+
+// THE RULE BEHIND IT (ivx-controller): a judges: entry that cannot be read, not even for the classes it names, shuts
+// EVERY class, never none: it is entered as a refused judge of all. A deed of a class it never named is not done, and
+// her log names the judge. Loaded again with a declaration that can be read, only what it names is judged.
+func TestADeclarationThatCannotBeReadShutsEveryClass(t *testing.T) {
+	for name, entry := range map[string]string{
+		"its classes are no list and no word": strings.Replace(wardenJudges, "classes: [music]", "classes: {music: yes}", 1),
+		"the entry is a word":                 "judges: music\n",
+		"the entry is a list":                 "judges: [music]\n",
+		// read, and it cannot say what it meant: no class, and a class her ontology does not have (a slip of a letter)
+		"it names no class":            strings.Replace(wardenJudges, "classes: [music]", "classes:", 1),
+		"an empty list of classes":     strings.Replace(wardenJudges, "classes: [music]", "classes: []", 1),
+		"a class she does not have":    strings.Replace(wardenJudges, "classes: [music]", "classes: [musik]", 1),
+		"one class of two she has not": strings.Replace(wardenJudges, "classes: [music]", "classes: [cooking, musik]", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			k, n, w := noHome(t, true), &soundNode{}, &wardenHost{}
+			if err := k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry}); err != nil {
+				t.Fatal(err)
+			}
+			if st, _ := playOn(k, "front"); st != "done" || n.made() != 1 { // CONTROL: nobody judges it yet
+				t.Fatalf("CONTROL: %s, %d calls", st, n.made())
+			}
+			if err := loadWarden(t, k, w, entry); err == nil {
+				t.Fatal("a declaration that cannot be read was taken")
+			}
+			st, text := playOn(k, "front")
+			if st != "refused" || n.made() != 1 || w.asked() != 0 {
+				t.Fatalf("a deed of a class it could not name: %s %q, %d calls: the class stayed open", st, text, n.made())
+			}
+			rows := judgedRows(k)
+			if len(rows) != 1 || rows[0]["why"] != "no_judge" || rows[0]["judge"] != "warden" || rows[0]["class"] != "music" {
+				t.Errorf("her log's row: %v", rows)
+			}
+			if !k.PackageJudged("web_radio", "RADIO_PLAY", map[string]any{"station": "Radio Paradise"}) {
+				t.Error("PackageJudged: a class shut by a judge that cannot be read is judged")
+			}
+			// the same check at the call, whatever way a deed came in: admitted by her director, and not called
+			k.pk.mu.Lock()
+			own := k.pk.loaded["web_radio"]
+			k.pk.mu.Unlock()
+			f := ontolink.Frame{"station": "Radio Paradise", "device": "front"}
+			var tk ontolink.Ticket
+			var o ontolink.Outcome
+			var err error
+			k.hold(func() {
+				tk, o, err = k.gate.L.Ask(Owner, "web_radio", "RADIO_PLAY", framed(f, "force", "request", "quote", "t1|play"))
+			})
+			if err != nil || o.Status != "admitted" {
+				t.Fatalf("her director: %v %v", o, err)
+			}
+			own.call.Lock()
+			o, _, err = k.carryRest(own, "web_radio", "RADIO_PLAY", f, tk, Judged{})
+			own.call.Unlock()
+			if n.made() != 1 || err != nil || o.Status != "declined" || o.Reason != "not_judged" {
+				t.Errorf("at the call: %d calls, %v %v; want declined, not put to its judge", n.made(), o, err)
+			}
+			// the same judge with a declaration that can be read: what it names, and nothing else
+			if err := k.UnloadPackage("warden"); err != nil {
+				t.Log(err) // refused, it was never loaded
+			}
+			if err := loadWarden(t, k, w, wardenJudges); err != nil {
+				t.Fatalf("the same judge, readable: %v", err)
+			}
+			if st, _ = playOn(k, "front"); st != "done" || n.made() != 2 || w.asked() != 1 {
+				t.Errorf("after it was loaded properly: %s, %d calls, its judge asked %d times", st, n.made(), w.asked())
+			}
+		})
+	}
+}
+
+// A judge's bad rule (revisor's (a)): one rule of its own that concludes go on AND another word. Its deed does not go
+// on: only the one report alone lets it, and the judge's sentence for the other is not given either (two words are
+// no word).
+func TestGoOnAmongOtherReportsIsNotGoOn(t *testing.T) {
+	k, n, w := judgedRadio(t)
+	w.say = func(map[string]any) (string, error) { return `{"atoms":["both_things"]}`, nil }
+	st, text := playOn(k, "front")
+	if st != "refused" || n.made() != 0 || w.asked() != 1 {
+		t.Fatalf("go on and refer at once: %s %q, %d calls", st, text, n.made())
+	}
+	rows := judgedRows(k)
+	if len(rows) != 1 || rows[0]["went"] != false || rows[0]["why"] != "judged" || !strings.Contains(fmt.Sprint(rows[0]["reports"]), "go_on") ||
+		!strings.Contains(fmt.Sprint(rows[0]["reports"]), "refer") {
+		t.Errorf("her log's row: %v", rows)
+	}
+	if strings.Contains(text, "somebody else's") {
+		t.Errorf("the sentence of one of two words was given: %q", text)
+	}
+	w.say = nil
+	if st, _ = playOn(k, "front"); st != "done" || n.made() != 1 { // CONTROL
+		t.Errorf("CONTROL: go on alone: %s, %d calls", st, n.made())
+	}
+}
+
 // A declaration with a word that is none of its own is not taken, and the classes it names are shut all the same:
 // they are read loosely, and entered as a refused judge's (revisor, the step's code). What stays open is only a file
 // broken or gone.
@@ -873,13 +992,30 @@ func TestADeclarationSheDoesNotTakeShutsItsClasses(t *testing.T) {
 	if rows := judgedRows(k); len(rows) != 1 || rows[0]["why"] != "no_judge" || rows[0]["judge"] != "warden" {
 		t.Errorf("her log's rows: %v", rows)
 	}
-	// what cannot be read at all gives nothing to shut
+	// CONTROL: it names a class she has, so it shuts that one and no other
+	k.pk.mu.Lock()
+	music, cooking := k.judgedBy("music"), k.judgedBy("cooking")
+	k.pk.mu.Unlock()
+	if known, _ := k.KnownClass("cooking"); !known || music != "warden" || cooking != "" {
+		t.Errorf("what a refused judge of music shuts: music by %q, cooking by %q (she has cooking: %v)", music, cooking, known)
+	}
+	// a declaration of which not even the classes can be read is a judge of every class, to be entered refused
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "host.yaml"), []byte("judges:\n  classes: {music: yes}\n  open: true\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := ReadJudges(dir); s != nil || err == nil {
-		t.Errorf("classes that are no list: %v %v, want nothing and an error", s, err)
+	if s, err := ReadJudges(dir); s == nil || err == nil || !s.every || len(s.Classes) != 0 {
+		t.Errorf("classes that are no list: %+v %v, want a judge of every class and an error", s, err)
+	}
+	// none said, and a file that is not there: no judge at all
+	if err := os.WriteFile(filepath.Join(dir, "host.yaml"), []byte("readings: {tool: x}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := ReadJudges(dir); s != nil || err != nil {
+		t.Errorf("no judges: said: %+v %v", s, err)
+	}
+	if s, err := ReadJudges(t.TempDir()); s != nil || err != nil {
+		t.Errorf("no host.yaml: %+v %v", s, err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "host.yaml"), []byte(bad), 0o644); err != nil {
 		t.Fatal(err)

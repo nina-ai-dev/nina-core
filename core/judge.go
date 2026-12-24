@@ -31,7 +31,7 @@ import (
 type JudgeSpec struct {
 	Verb    string        `yaml:"verb"`    // a verb of its own that its port says is hosted: her core asks it, nobody else
 	GoOn    string        `yaml:"go_on"`   // the one report of its rules after which the deed goes on to her director
-	Classes []string      `yaml:"classes"` // her classes whose deeds it judges, any plugin's
+	Classes ClassList     `yaml:"classes"` // her classes whose deeds it judges, any plugin's
 	Things  []JudgedThing `yaml:"things"`  // which thing of a plugin is which thing of its own
 	// ThingIn: the value of its readings' answer in which a thing it names stands, when it is asked with none
 	// (revisor's precision 3). RoleIn: the same for a role it names. Until her ontology has a role toward a thing, a
@@ -41,6 +41,27 @@ type JudgeSpec struct {
 	// Says: the package's own sentence for each report that is not GoOn, given to her model as it is. Her core reads
 	// none of these words.
 	Says map[string]string `yaml:"says"`
+	// every: a declaration she does not take and that cannot say which classes it meant to shut: it could not be
+	// read, it names no class, or it names one her ontology does not have. It is entered as a refused judge of EVERY
+	// class, so none is left open (ivx-controller, s-9421bfa0: "never none"). Never set by a declaration.
+	every bool
+}
+
+// ClassList is the classes a judge names: a list, or one word where a list belongs ("classes: heating"). The slip is
+// read as the one class it says: refused, it would leave that class open.
+type ClassList []string
+
+func (c *ClassList) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode { // nothing said is the class "", which her ontology does not have
+		*c = ClassList{n.Value}
+		return nil
+	}
+	var l []string
+	if err := n.Decode(&l); err != nil {
+		return err
+	}
+	*c = l
+	return nil
 }
 
 // JudgedThing is one row of a judge's table. Plugin and Thing: that thing of that plugin; Plugin alone: a plugin that
@@ -70,7 +91,10 @@ type Judged struct {
 
 // ReadJudges reads a package's declaration from its folder: nil when it says none. An error: its host.yaml cannot be
 // read, or the declaration has a word that is not one of its own; with such a word, what is given back beside the
-// error is only the classes it names, to be shut.
+// error is only the classes it names, to be shut. A judges: entry of which not even the classes can be read is given
+// back as a judge of every class (every), to be entered refused: all are shut, never none. (A host.yaml that is no
+// YAML at all says nothing of a judge, and gives nothing back: that case is closed by her ontology's rows of which
+// classes need a judge, not here.)
 func ReadJudges(dir string) (*JudgeSpec, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, "host.yaml"))
 	if os.IsNotExist(err) {
@@ -100,12 +124,12 @@ func ReadJudges(dir string) (*JudgeSpec, error) {
 		// error, for whoever loads it to shut them (revisor, the step's code: the open case is then only a file
 		// broken or gone).
 		var loose struct {
-			Classes []string `yaml:"classes"`
+			Classes ClassList `yaml:"classes"`
 		}
 		if yaml.Unmarshal(said, &loose) == nil && len(loose.Classes) > 0 {
 			return &JudgeSpec{Classes: loose.Classes}, fmt.Errorf("host.yaml: judges: %w", err)
 		}
-		return nil, fmt.Errorf("host.yaml: judges: %w", err)
+		return &JudgeSpec{every: true}, fmt.Errorf("host.yaml: judges: %w", err)
 	}
 	return &s, nil
 }
@@ -228,7 +252,14 @@ func sortedKeys[V any](m map[string]V) []string {
 // now on, loaded or not. → what is wrong with it; then the package is refused, and the classes it names that nobody
 // else judges are shut.
 func (k *Core) enterJudge(name string, s *JudgeSpec) error {
-	why := s.Check(func(c string) bool { known, _ := k.KnownClass(c); return known })
+	known := func(c string) bool { known, _ := k.KnownClass(c); return known }
+	why := s.Check(known)
+	// A declaration she does not take shuts the classes it names. One that names none she knows what to make of (no
+	// class at all, or a class her ontology does not have: "heatng") cannot say what it meant to shut: every class
+	// is, never none.
+	if len(s.Classes) == 0 || slices.ContainsFunc(s.Classes, func(c string) bool { return !atomName(c) || !known(c) }) { // such a one is never taken
+		s.every = true
+	}
 	k.pk.mu.Lock()
 	defer k.pk.mu.Unlock()
 	if k.pk.judges == nil {
@@ -265,11 +296,25 @@ func (k *Core) refuseJudge(name, why string) {
 	k.pk.mu.Unlock()
 }
 
+// judgedBy: who judges a class ("" nobody): the judge that names it; or, when none does, a refused judge whose
+// declaration could not be read (every): it shuts every class. Under pk.mu.
+func (k *Core) judgedBy(class string) string {
+	if by := k.pk.judged[class]; by != "" {
+		return by
+	}
+	for _, name := range slices.Sorted(maps.Keys(k.pk.judges)) {
+		if j := k.pk.judges[name]; j.spec.every && j.why != "" {
+			return name
+		}
+	}
+	return ""
+}
+
 // judgeOf: who judges a class ("" nobody), its declaration, and whether it is there to be asked.
 func (k *Core) judgeOf(class string) (by string, spec JudgeSpec, own *ownRules) {
 	k.pk.mu.Lock()
 	defer k.pk.mu.Unlock()
-	by = k.pk.judged[class]
+	by = k.judgedBy(class)
 	if by == "" {
 		return "", JudgeSpec{}, nil
 	}
@@ -423,7 +468,7 @@ func (k *Core) judgeStep(ctx context.Context, own *ownRules, from, role, positio
 // says that its judge, the one of now, let a deed of this class go on.
 func (k *Core) judgedAtCall(class string, j Judged) bool {
 	k.pk.mu.Lock()
-	by := k.pk.judged[class]
+	by := k.judgedBy(class)
 	k.pk.mu.Unlock()
 	return by == "" || (j.Went && j.By == by && j.Class == class)
 }
@@ -444,7 +489,7 @@ func (k *Core) PackageJudged(pkg, verb string, args map[string]any) bool {
 	}
 	k.pk.mu.Lock()
 	defer k.pk.mu.Unlock()
-	return k.pk.judged[class] != ""
+	return k.judgedBy(class) != ""
 }
 
 // judging: her core's frame for the judge's readings while it asks the judge. A verb of a package's own is handed no
