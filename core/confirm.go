@@ -78,7 +78,32 @@ type asking struct {
 	// same: the same deed held again while this question was open. One question and one card for one deed: its time
 	// began anew with each, and its answer is theirs too (settle: the deed is made once).
 	same []Held
+	// taken: an answer has the question now (claim), from the moment it is known to be one until her rules have
+	// concluded on it: another that comes meanwhile (a touch with the spoken yes, the lapse with a touch) is not
+	// taken, so the held call is answered once.
+	taken bool
 }
+
+// claim: the question is this answer's alone. True for the first that asks while it is open and not taken.
+func (k *Core) claim(a *asking) bool {
+	k.confirm.mu.Lock()
+	defer k.confirm.mu.Unlock()
+	if a.taken || !slices.Contains(k.confirm.open, a) {
+		return false
+	}
+	a.taken = true
+	return true
+}
+
+// unclaim: the answer that had the question settled nothing (her rules did not count it): it waits for another.
+func (k *Core) unclaim(a *asking) {
+	k.confirm.mu.Lock()
+	a.taken = false
+	k.confirm.mu.Unlock()
+}
+
+// answeredElsewhere: what an answer is told that came while another had the question.
+const answeredElsewhere = "That question was being answered at the same moment from elsewhere: nothing more was taken from this answer."
 
 // asked: the question the person is asked, on the card and in her voice.
 func (a *asking) asked() string { return heldQuestion(a.What) }
@@ -276,8 +301,13 @@ func (k *Core) Asking() []string {
 }
 
 // ConfirmTap: the card's option tapped on one of her screens (a person in the room). → an error when no such question
-// is open.
+// is open, or another answer has it at this moment.
 func (k *Core) ConfirmTap(card, choice string) error {
+	return k.confirmTap(card, choice, ByTap)
+}
+
+// confirmTap: ConfirmTap, by a way (ByMessage: a direct chat's reply that names the option).
+func (k *Core) confirmTap(card, choice, by string) error {
 	id := strings.TrimPrefix(card, ConfirmCard)
 	k.confirm.mu.Lock()
 	var a *asking
@@ -293,26 +323,44 @@ func (k *Core) ConfirmTap(card, choice string) error {
 	if !slices.Contains(k.confirmAnswers(), choice) {
 		return fmt.Errorf("an answer is %s", k.answersInWords(" or "))
 	}
-	k.markUnlessMarked(ConfirmCard+a.ID, a.ID, CardAnswered, choice, ByTap)
-	k.answerConfirmAs(a, choice, ViaRoom, true)
+	if _, took := k.answerConfirmAs(a, choice, ViaRoom, true, by); !took {
+		return errNotOpen
+	}
 	return nil
 }
 
 // answerConfirm tells her rules the answer and does what they conclude. → what became of it, in words.
 func (k *Core) answerConfirm(a *asking, choice, via string) string {
-	return k.answerConfirmAs(a, choice, via, false)
+	became, _ := k.answerConfirmAs(a, choice, via, false, "")
+	return became
 }
 
 // answerConfirmAs: answerConfirm, tapped on one of her screens or not. Where she tells people apart (Cfg.Seats) the
 // role of whoever answered is told with a yes and an always, and taken away with it (her link keeps nothing of a
 // beat): her rules decide whether that yes is theirs to give.
-func (k *Core) answerConfirmAs(a *asking, choice, via string, tapped bool) string {
-	edge := map[string]string{ConfirmYes: "confirm_given", ConfirmAlways: "confirm_always", ConfirmNo: "confirm_refused"}[choice]
-	by := BySaid // the host's reading of a turn in the room (a tap marked its own first)
-	if via == ViaDirect {
-		by = ByMessage
+//
+// ONE ANSWER HAS A QUESTION AT A TIME (took): the question is claimed before her rules are told, and an answer that
+// comes while another has it is not taken (EXP-T15's "one action admission": a spoken yes and a touch on the card at
+// one moment each found the question open, each told her rules and each answered the held call: the deed was made
+// twice, 2 of 10 in the car's test). An answer her rules do not count gives the question back, and takes its mark
+// from the card with it: the card closes with the answer that settled it, never with one that did not count.
+// by: how it was answered, for the card ("": said, or a message where the words came by a direct one).
+func (k *Core) answerConfirmAs(a *asking, choice, via string, tapped bool, by string) (became string, took bool) {
+	if !k.claim(a) {
+		return answeredElsewhere, false
 	}
-	k.markUnlessMarked(ConfirmCard+a.ID, a.ID, CardAnswered, choice, by)
+	waits := func() { // nothing was settled: the question waits for another answer
+		k.unmarkCard(ConfirmCard+a.ID, a.ID)
+		k.unclaim(a)
+	}
+	edge := map[string]string{ConfirmYes: "confirm_given", ConfirmAlways: "confirm_always", ConfirmNo: "confirm_refused"}[choice]
+	if by == "" {
+		by = BySaid // the host's reading of a turn in the room
+		if via == ViaDirect {
+			by = ByMessage
+		}
+	}
+	k.markCard(ConfirmCard+a.ID, a.ID, CardAnswered, choice, by)
 	// the question is the host's to keep (her link hands each conclusion over): told again with its answer
 	atom := fmt.Sprintf("%s(%s,%s,%s)", edge, a.Deed, a.Class, via)
 	told := []string{a.question(), atom}
@@ -324,16 +372,18 @@ func (k *Core) answerConfirmAs(a *asking, choice, via string, tapped bool) strin
 	k.confirmLog("answer", a.Held, map[string]any{"told": atom, "who": who, "concluded": out, "error": errText(err)})
 	switch {
 	case err != nil:
-		return fmt.Sprintf("Nothing is done yet: her rules could not be told the answer (%v).", err)
+		waits()
+		return fmt.Sprintf("Nothing is done yet: her rules could not be told the answer (%v).", err), true
 	case has(out, "release_always", a.Deed, a.Class):
-		return k.settle(a, ConfirmAlways, "released", "the person's always")
+		return k.settle(a, ConfirmAlways, "released", "the person's always"), true
 	case has(out, "release", a.Deed, a.Class), has(out, "consented", a.Deed, a.Class):
-		return k.settle(a, ConfirmYes, "released", "the person's yes")
+		return k.settle(a, ConfirmYes, "released", "the person's yes"), true
 	case has(out, "drop", a.Deed, a.Class):
-		return k.settle(a, ConfirmNo, "dropped", "the person's no")
+		return k.settle(a, ConfirmNo, "dropped", "the person's no"), true
 	}
 	// her rules concluded neither: she still waits
-	return "That answer is not one that counts from there: nothing was done, and the question still waits."
+	waits()
+	return "That answer is not one that counts from there: nothing was done, and the question still waits.", true
 }
 
 // confirmLapse: a question open past its time lapses (each beat).
@@ -348,6 +398,9 @@ func (k *Core) confirmLapse() {
 	}
 	k.confirm.mu.Unlock()
 	for _, a := range late {
+		if !k.claim(a) { // an answer has it at this moment: that answer settles it, or the next beat lapses it
+			continue
+		}
 		k.markCard(ConfirmCard+a.ID, a.ID, CardLapsed, "", "")
 		atom := fmt.Sprintf("confirm_lapsed(%s,%s)", a.Deed, a.Class)
 		out, err := k.tellSecurity(a.question(), atom)

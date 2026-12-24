@@ -1,9 +1,11 @@
 package core
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -307,5 +309,127 @@ func TestAnAnswerIsTakenBeforeHerRulesAreTold(t *testing.T) {
 	took = false
 	if ok, _ := r.k.ConfirmSaysTaken(ViaRoom, "Cancel the tea timer.", func() { took = true }); ok || took {
 		t.Fatalf("CONTROL: no answer, nothing taken: %v %v", ok, took)
+	}
+}
+
+// ONE QUESTION TAKES ONE ANSWER (the car's EXP-T15, "one action admission": a spoken yes and a touch on the card at
+// one moment each found the question open, each told her rules and each answered the held call: the deed was made
+// twice, 2 of 10 rounds). At one moment: a tap and a spoken answer, the same and different, twelve times each; and
+// the lapse with a tap. The held call is answered ONCE, and its card closes with that answer. An answer her rules do
+// not count (her model's own yes) gives the question back and leaves no mark on its card: the tap that follows is
+// taken, and the card closes 'tapped' with the tap's option, not 'said' with the yes that did not count.
+func TestOneQuestionTakesOneAnswer(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	var mu sync.Mutex
+	answers := map[string][]string{}
+	var views []CardView
+	r.k.Cfg.OnCard = func(v CardView) { mu.Lock(); views = append(views, v); mu.Unlock() }
+	hold := func(id string) *asking {
+		t.Helper()
+		st := r.k.HoldForConfirmation(Held{ID: id, Demander: "provider", Plugin: "google", Tool: "google_doc_share", Deed: "publish", Class: "record",
+			What: "share the document " + id + " with one person, to read", Answer: func(choice string) (string, error) {
+				mu.Lock()
+				answers[id] = append(answers[id], choice)
+				mu.Unlock()
+				return "done", nil
+			}})
+		if st != "asked" {
+			t.Fatalf("%s: %s, want asked", id, st)
+		}
+		r.k.confirm.mu.Lock()
+		defer r.k.confirm.mu.Unlock()
+		return r.k.confirm.open[len(r.k.confirm.open)-1]
+	}
+	closedAs := func(id string) (v CardView, n int) { // the view that closed its card, and how many did
+		mu.Lock()
+		defer mu.Unlock()
+		for _, x := range views {
+			if x.Generation == id && x.State != CardOpen {
+				v, n = x, n+1
+			}
+		}
+		return v, n
+	}
+	both := func(id string, one, other func()) []string {
+		t.Helper()
+		hold(id)
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for _, f := range []func(){one, other} {
+			wg.Add(1)
+			go func() { defer wg.Done(); <-start; f() }()
+		}
+		close(start)
+		wg.Wait()
+		r.k.publishViews()
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(answers[id])
+	}
+	for _, spoken := range []string{"yes", "no"} {
+		for i := 0; i < 12; i++ {
+			id := fmt.Sprintf("c-%s-%d", spoken, i)
+			var tapErr error
+			got := both(id, func() { tapErr = r.k.ConfirmTap(ConfirmCard+id, ConfirmYes) }, func() { r.k.ConfirmFrom(ViaRoom, spoken) })
+			if len(got) != 1 {
+				t.Fatalf("%s: a tap (yes) and a spoken %s at one moment: answered %d times: %v (the tap: %v)", id, spoken, len(got), got, tapErr)
+			}
+			v, n := closedAs(id)
+			if n != 1 || v.State != CardAnswered || v.Chosen != got[0] || (v.By == ByTap) != (tapErr == nil) {
+				t.Fatalf("%s: answered %v, its card closed %d times, last %+v (the tap: %v)", id, got, n, v, tapErr)
+			}
+			if len(r.k.Asking()) != 0 {
+				t.Fatalf("%s: still asked: %v", id, r.k.Asking())
+			}
+		}
+	}
+	// the lapse and a tap at one moment
+	now := r.k.Cfg.Now
+	var late atomic.Int64 // seconds: her loop reads the clock too
+	r.k.Cfg.Now = func() float64 { return now() + float64(late.Load()) }
+	for i := 0; i < 12; i++ {
+		id := fmt.Sprintf("c-late-%d", i)
+		hold(id)
+		late.Add(int64(confirmOpen) + 1)
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for _, f := range []func(){func() { r.k.confirmLapse() }, func() { r.k.ConfirmTap(ConfirmCard+id, ConfirmYes) }} {
+			wg.Add(1)
+			go func() { defer wg.Done(); <-start; f() }()
+		}
+		close(start)
+		wg.Wait()
+		r.k.publishViews()
+		mu.Lock()
+		got := slices.Clone(answers[id])
+		mu.Unlock()
+		v, n := closedAs(id)
+		if len(got) != 1 || n != 1 || (v.State == CardLapsed) != (got[0] == ConfirmNo) {
+			t.Fatalf("%s: the lapse and a tap at one moment: answered %v, its card closed %d times, last %+v", id, got, n, v)
+		}
+	}
+	// an answer that does not count leaves the question open and its card unmarked
+	hold("c-model")
+	if !r.k.ConfirmFrom(ViaModel, "yes") || len(answers["c-model"]) != 0 || len(r.k.Asking()) != 1 {
+		t.Fatalf("her model's own yes: answered %v, asked %v", answers["c-model"], r.k.Asking())
+	}
+	r.k.views.mu.Lock()
+	_, marked := r.k.views.shut[viewKey(ConfirmCard+"c-model", "c-model")]
+	r.k.views.mu.Unlock()
+	if marked { // withdrawn from her screens then (a car that drives off), the card would close 'answered: yes, said'
+		t.Fatal("a yes that did not count left its mark on the card")
+	}
+	if err := r.k.ConfirmTap(ConfirmCard+"c-model", ConfirmNo); err != nil {
+		t.Fatalf("the tap after a yes that did not count: %v", err)
+	}
+	r.k.publishViews()
+	if v, n := closedAs("c-model"); n != 1 || v.Chosen != ConfirmNo || v.By != ByTap || fmt.Sprint(answers["c-model"]) != "[no]" {
+		t.Fatalf("its card closed %d times, last %+v; answered %v: want once, no, tapped", n, v, answers["c-model"])
+	}
+	if err := r.k.ConfirmTap(ConfirmCard+"c-model", ConfirmNo); err == nil {
+		t.Fatal("CONTROL: a tap on a question that is answered was taken")
 	}
 }

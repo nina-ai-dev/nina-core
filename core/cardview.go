@@ -344,12 +344,17 @@ func (k *Core) CardAnswerAs(card, generation, option, role, by string) (string, 
 	if len(v.To) > 0 && !slices.Contains(v.To, role) {
 		return "", errNotAsked
 	}
-	k.markCard(card, generation, CardAnswered, option, by)
 	var said string
 	var err error
+	if v.Kind == "confirm" { // a held call's question marks its own card, once the answer has the question (confirm.go)
+		if err = k.confirmTap(card, option, by); err != nil {
+			return "", err
+		}
+		k.publishViews()
+		return "", nil
+	}
+	k.markCard(card, generation, CardAnswered, option, by)
 	switch v.Kind {
-	case "confirm":
-		err = k.ConfirmTap(card, option)
 	case "ways":
 		said, err = k.TakeWay(metishome.ChoiceAnswer{Card: card, Generation: generation, Option: option, Speaker: role})
 	case "which", "pick": // a pick is the which card, asked by her rules (core/pick.go)
@@ -376,16 +381,6 @@ func (k *Core) AnswerSaid(a metishome.ChoiceAnswer, by string, take func() (stri
 	}
 	k.publishViews()
 	return said, nil
-}
-
-// markUnlessMarked: markCard, where no answer is marked yet (a tap marked first keeps its own).
-func (k *Core) markUnlessMarked(card, generation, state, chosen, by string) {
-	k.views.mu.Lock()
-	_, had := k.views.shut[viewKey(card, generation)]
-	k.views.mu.Unlock()
-	if !had {
-		k.markCard(card, generation, state, chosen, by)
-	}
 }
 
 // CardTick: an option of a card of several ticked (on) or unticked: nothing is answered yet, every screen shows it.
