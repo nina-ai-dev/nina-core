@@ -165,6 +165,9 @@ type Config struct {
 	Workspace   string      // the Metis loop's workspace .metis dir (default Root/domains/.metis; the app gives hers: app.workspaceOf): surprises dropped there for the pi loop
 	Records     string      // the Metis runtime's surprise records ("catalog", the default: each domain's records/ in the catalog, the formalization loop's input; "off")
 	Temperament string      // Nina's temperament (default Root/persona.yaml; "-": none): her mood, its prompt and persona
+	// SentWait: how long she waits for what became of a deed that its plugin only took (sent) before she answers
+	// whoever asked (carry.go, soon). 0: not at all, as it was: the answer is "asked for", and the end is told later.
+	SentWait time.Duration
 	// Publish puts Nina's persona where the dashboard sees it (Home Assistant's sensor.nina_persona); nil: nowhere
 	Publish       func(state string, attrs map[string]any)
 	ChoiceHooks   *metishome.ChoiceHooks

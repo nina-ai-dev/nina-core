@@ -213,6 +213,7 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 		return deed("sent", "unknown"), "", nil
 	}
 	k.packageLog("carry", map[string]any{"plugin": name, "verb": verb, "status": c.Status, "text": c.Text})
+	c = k.soon(name, verb, c)
 	settle(c.Status)
 	switch c.Status {
 	case "sent":
@@ -221,6 +222,40 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 		k.notedBy(own, name, t, true)
 	}
 	return deed(c.Status, ""), c.Text, nil
+}
+
+// soon: what became of a deed that its plugin only took, when the plugin says so within her wait (Config.SentWait).
+//
+// A plugin that confirms a deed by its state (a zone's temperature asked of the car, a station tuned) answers "sent"
+// and knows the end a moment later. Without a wait she was ALWAYS answered "asked for, not yet seen to have
+// happened", also when the car confirmed in half a second, and her model said it as done all the same (ivx-image,
+// 25 December 2026: "Make it warmer": "I've set" in 3 of 4, against "Do not say that it is done"). With it the usual
+// case is told as what it is: done, or that it did not work; only a deed that takes longer is "asked for", and its
+// end is told later as before.
+//
+// → c as it stands now: confirmed or failed when that came within the wait (then nothing is left to tell later);
+// else c as it was. Closed within the wait with nothing given, or given no outcome: it is never known, which is the
+// later telling's to say (settleLater reads the close).
+func (k *Core) soon(name, verb string, c Carried) Carried {
+	if c.Status != "sent" || c.Later == nil || k.Cfg.SentWait <= 0 {
+		return c
+	}
+	began := time.Now()
+	wait := time.NewTimer(k.Cfg.SentWait)
+	defer wait.Stop()
+	select {
+	case end, known := <-c.Later:
+		if known && (end.Status == "confirmed" || end.Status == "failed") {
+			k.packageLog("carry-soon", map[string]any{"plugin": name, "verb": verb, "status": end.Status, "text": end.Text,
+				"after_ms": time.Since(began).Milliseconds()})
+			return Carried{Status: end.Status, Text: firstNonEmpty(end.Text, c.Text)}
+		}
+		never := make(chan Carried)
+		close(never)
+		c.Later = never
+	case <-wait.C:
+	}
+	return c
 }
 
 // settleLater: her director hears what became of a deed that was only sent, when its delegate knows. A plugin taken
