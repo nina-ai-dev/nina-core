@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# ci/shards.sh PKG N OUT: the tests of ONE package in N processes at once, as `go test -json` would say them.
+#
+# A package's tests run one after another in one process, and core's 345 take seven minutes that way, most of it
+# waiting for a beat of her rules. Here the package's test binary is built once, its tests are dealt out to N
+# processes by their order (every test is in exactly one: `-test.list` is the whole list), and what each says is
+# written as test2json's lines to OUT (ci/skips.py reads them as it reads go test's). Every test still runs on every
+# push; only the waiting is side by side. Exit 1 when a process failed.
+#
+# Needs what `go test` of the package needs (build.sh sets it: ./build.sh shards PKG N OUT).
+set -euo pipefail
+pkg=$1 n=$2 out=$3
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+go test -c -o "$tmp/pkg.test" "$pkg"
+dir=$(go list -f '{{.Dir}}' "$pkg")
+path=$(go list "$pkg")
+(cd "$dir" && "$tmp/pkg.test" -test.list '^Test') | grep '^Test' > "$tmp/names"
+[ -s "$tmp/names" ] || { echo "$pkg has no test" >&2; exit 1; }
+pids=()
+for i in $(seq 0 $((n - 1))); do
+  pat=$(awk -v n="$n" -v i="$i" 'NR % n == i' "$tmp/names" | paste -sd'|')
+  [ -n "$pat" ] || continue
+  (cd "$dir" && go tool test2json -t -p "$path" "$tmp/pkg.test" -test.v=test2json -test.count=1 -test.timeout=15m \
+    -test.run "^($pat)\$" > "$tmp/out.$i") &
+  pids+=($!)
+done
+rc=0
+for p in "${pids[@]}"; do wait "$p" || rc=1; done
+cat "$tmp"/out.* > "$out"
+exit $rc

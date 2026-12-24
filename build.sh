@@ -5,6 +5,7 @@
 #   ./build.sh              → the test catalog's composition image (testdata/catalog/domains: nina-narratives
 #                             devices/, its sibling), checked against image.golden, and the packages compile
 #   ./build.sh test|vet [pkgs...]
+#   ./build.sh shards PKG N OUT   → PKG's tests dealt out to N processes at once, their JSON in OUT (ci/shards.sh)
 set -euo pipefail
 cd "$(dirname "$0")"
 METIS_LANG_DIR="${METIS_LANG_DIR:-$(cd .. && pwd)/perotheia-packages/metis-lang}"
@@ -15,6 +16,7 @@ cmake --build "$RTLIB" --target metis_rt -j4 > /dev/null
 export CGO_CFLAGS="-I$METIS_LANG_DIR/runtime/c"
 export CGO_LDFLAGS="-L$RTLIB -Wl,-rpath,$RTLIB"
 export METISC="${METISC:-$METIS_LANG_DIR/src/metisc}"   # core's rigs run the rules
+if [ "${1:-}" = "shards" ]; then shift; exec ci/shards.sh "$@"; fi   # one package's tests in N processes at once
 if [ "${1:-}" = "test" ] || [ "${1:-}" = "vet" ]; then
   verb=$1; shift
   exec go "$verb" "${@:-./...}"

@@ -70,7 +70,11 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/nina-personality-plugin/domains" "$NINA_PERSONA_ROOT/domains"
           cp testdata/catalog/persona.yaml "$NINA_PERSONA_ROOT/"
           echo '{}' > "$NINA_PERSONA_ROOT/world/home.map.json"
-          rc=0; ./build.sh test -json -count=1 ./... > "$RUNNER_TEMP/tests.json" || rc=$?
+          # core's 345 tests take seven minutes one after another, most of it waiting for a beat of her rules: they
+          # are dealt out to four processes at once (ci/shards.sh: every test still runs, in exactly one of them)
+          rc=0; ./build.sh test -json -count=1 $(go list ./... | grep -v '/core$') > "$RUNNER_TEMP/tests.json" || rc=$?
+          ./build.sh shards ./core 4 "$RUNNER_TEMP/core.json" || rc=$?
+          cat "$RUNNER_TEMP/core.json" >> "$RUNNER_TEMP/tests.json"
           python3 ci/skips.py show "$RUNNER_TEMP/tests.json"
           exit $rc
       - name: a test that is skipped is named (the count of passed, every skip against ci/skips.txt)

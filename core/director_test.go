@@ -522,7 +522,7 @@ func TestADoubtedPackagesDeedGoesOnThePersonsYes(t *testing.T) {
 		t.Skipf("her rules do not hold an unquoted stop (%s): the last part has no case here", st)
 	}
 	n.reads = "quiet"
-	if _, became := k.ConfirmSays(ViaRoom, "yes"); n.made() != "" || !strings.Contains(became, "own rules") {
+	if _, became := k.ConfirmSays(ViaRoom, "yes"); n.made() != "" || !strings.Contains(became, "The radio is not playing.") { // its refusing rule's own sentence
 		t.Errorf("a yes to what its rules then refuse: calls %q, %q", n.made(), became)
 	}
 }
