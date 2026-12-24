@@ -66,7 +66,10 @@ func (k *Core) carryOut(ctx context.Context, own *ownRules, from, role, position
 		}
 	}
 	var t ontolink.Ticket
-	k.hold(func() { t, o, err = k.gate.L.Ask(role, name, verb, ask) })
+	k.whenFree(func() error {
+		k.hold(func() { t, o, err = k.gate.L.Ask(role, name, verb, ask) })
+		return err
+	})
 	switch {
 	case errors.Is(err, ontolink.ErrDirectorFailed) || errors.Is(err, ontolink.ErrDirectorBusy):
 		own.call.Unlock()
@@ -80,6 +83,25 @@ func (k *Core) carryOut(ctx context.Context, own *ownRules, from, role, position
 	}
 	defer own.call.Unlock()
 	return k.carryRest(own, name, verb, f, t, j)
+}
+
+// A director that is busy is routing, or has something waiting: nothing was asked, and it is well to ask again at a
+// later beat (dagent.ErrDirectorBusy). A deed is somebody's request and they wait for its answer, so the question
+// is asked again for a short while before the deed is given up: with her personality's members under the same
+// director it routes at her start and whenever one of them has something to say, and a plugin's deed asked in
+// that moment was refused for it ("could not be asked now").
+var (
+	busyWait  = 3 * time.Second
+	busyPause = 100 * time.Millisecond
+)
+
+// whenFree asks, and asks again while the director is busy, for busyWait at most; then it stands as it is (busy).
+func (k *Core) whenFree(ask func() error) {
+	for end := time.Now().Add(busyWait); ; time.Sleep(busyPause) {
+		if err := ask(); !errors.Is(err, ontolink.ErrDirectorBusy) || !time.Now().Before(end) {
+			return
+		}
+	}
 }
 
 // holdCarried: a deed of a package with a delegate that her director doubted, asked of the person as a doubted deed of

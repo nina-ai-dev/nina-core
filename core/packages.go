@@ -500,14 +500,20 @@ func (k *Core) callPackage(ctx context.Context, from, name string, args map[stri
 			"role": role, "went": false, "why": "not_judged", "cause": askCause(role, verb, name)})
 		o = ontolink.Outcome{Status: "declined", Reason: "not_judged", Deed: deed, Class: class}
 	} else {
-		k.hold(func() {
-			k.pk.mu.Lock()
-			k.pk.asking = frameWords(f)
-			k.pk.mu.Unlock()
-			o, err = k.gate.L.Person(role, name, verb, f)
-			k.pk.mu.Lock()
-			k.pk.asking = ""
-			k.pk.mu.Unlock()
+		k.whenFree(func() error { // busy: asked again for a short while (carry.go)
+			k.hold(func() {
+				k.pk.mu.Lock()
+				k.pk.asking = frameWords(f)
+				k.pk.mu.Unlock()
+				o, err = k.gate.L.Person(role, name, verb, f)
+				k.pk.mu.Lock()
+				k.pk.asking = ""
+				k.pk.mu.Unlock()
+			})
+			if err == nil && o.Status == "busy" { // Person gives a busy director as an outcome, with no error
+				return ontolink.ErrDirectorBusy
+			}
+			return err
 		})
 	}
 	k.packageLog("call", map[string]any{"plugin": name, "verb": verb, "frame": f, "from": from, "role": role,

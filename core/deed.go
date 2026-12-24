@@ -83,7 +83,10 @@ func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, 
 	if said.Quote != "" { // where a request's reading comes from: none, and her rules hold it for the yes (dialogue)
 		frame["quote"] = said.Quote
 	}
-	k.hold(func() { t, o, err = g.L.Ask(role, name, tool, frame) }) // the director asked as in a request of the home's own
+	k.whenFree(func() error { // busy: asked again for a short while (carry.go)
+		k.hold(func() { t, o, err = g.L.Ask(role, name, tool, frame) })
+		return err
+	})
 	log := func(status string) {
 		k.Log.Append(k.Cfg.Now(), "ontology", "tool-deed", "", "", map[string]any{"plugin": plugin, "tool": tool,
 			"deed": deed, "class": class, "said": named, "status": status, "reason": o.Reason, "because": o.Because}, 1)
