@@ -100,6 +100,13 @@ type Config struct {
 	// words. A deployment's word (a car where every screen and every turn is the owner's: a standing permission
 	// would be given in the owner's name by whoever reaches the glass, and outlasts the trip; s-6cc9d47a).
 	NoStandingYes bool
+	// HoldClasses: A TEST BUILD'S, never a product's. A request for a plugin's deed (a package with a delegate; not
+	// a module's tool) of one of these classes of hers is put to her director as one that came with no words of
+	// the person's own, whatever her model quoted: her director
+	// holds it for their yes, as it holds any such call. It lets nothing be done that would not be done, only
+	// asked first; her log says of each that it was the bench (sys bench_hold). There because her real model always
+	// quotes the person, so nothing is held and her question is never heard in her own words (claudia, s-6cc9d47a).
+	HoldClasses []string
 	// Escalate: a goal for the task runner goes through the escalate package's rules (the redesign's step 6:
 	// its card replaces the voice's delegate); off, its card is hidden and it starts no task
 	Escalate bool

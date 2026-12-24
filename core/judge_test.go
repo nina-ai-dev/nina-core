@@ -1024,3 +1024,157 @@ func TestADeclarationSheDoesNotTakeShutsItsClasses(t *testing.T) {
 		t.Errorf("a word that is none of its own: %+v %v, want its classes alone beside the error", s, err)
 	}
 }
+
+// Part (d) of the bar: WHICH CLASSES NEED A JUDGE IS SAID BY HER COMPOSITION (her director's rows, Tables.Judged),
+// not by the judge. A deed of such a class is done by nobody while nothing judges it, whatever the reason: no file
+// of a judge's can open it, least of all one that cannot be read. The rows are the runtime's to read from her
+// director's image (its own test); here the table is given.
+func TestAClassHerCompositionSaysIsJudgedIsShutWhileNothingJudgesIt(t *testing.T) {
+	radio := func(t *testing.T, judged ...string) (*Core, *soundNode) {
+		t.Helper()
+		k, n := noHome(t, true), &soundNode{}
+		if err := k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry}); err != nil {
+			t.Fatal(err)
+		}
+		k.hold(func() {
+			for _, c := range judged {
+				k.gate.L.T.Judged[c] = true
+			}
+		})
+		return k, n
+	}
+	shut := func(t *testing.T, k *Core, n *soundNode, made int, by string) {
+		t.Helper()
+		before := len(judgedRows(k))
+		st, text := playOn(k, "front")
+		if st != "refused" || n.made() != made {
+			t.Fatalf("%s %q, %d calls: THE CLASS IS OPEN", st, text, n.made())
+		}
+		if !strings.Contains(text, "is not loaded") {
+			t.Errorf("her words: %q", text)
+		}
+		rows := judgedRows(k)
+		if len(rows) != before+1 {
+			t.Fatalf("her log: %v", rows)
+		}
+		if r := rows[len(rows)-1]; r["why"] != "no_judge" || r["judge"] != by || r["class"] != "music" || r["went"] != false {
+			t.Errorf("her log's row: %v, want no_judge by %s", r, by)
+		}
+		if !k.PackageJudged("web_radio", "RADIO_PLAY", map[string]any{"station": "Radio Paradise"}) {
+			t.Error("PackageJudged: false of a class her composition says is judged")
+		}
+		// the same check at the call, whatever way a deed came in: admitted by her director, and not called
+		k.pk.mu.Lock()
+		own := k.pk.loaded["web_radio"]
+		k.pk.mu.Unlock()
+		f := ontolink.Frame{"station": "Radio Paradise", "device": "front"}
+		var tk ontolink.Ticket
+		var o ontolink.Outcome
+		var err error
+		k.hold(func() {
+			tk, o, err = k.gate.L.Ask(Owner, "web_radio", "RADIO_PLAY", framed(f, "force", "request", "quote", "t1|play"))
+		})
+		if err != nil || o.Status != "admitted" {
+			t.Fatalf("her director: %v %v", o, err)
+		}
+		forged := []Judged{{}, {By: NoJudge, Class: "music", Went: true}}
+		if by == NoJudge { // no judge of now: a word of any judge's is no word (one that was there and is taken away gave its word then)
+			forged = append(forged, Judged{By: "warden", Class: "music", Went: true})
+		}
+		for _, handed := range forged {
+			own.call.Lock()
+			o, _, err = k.carryRest(own, "web_radio", "RADIO_PLAY", f, tk, handed)
+			own.call.Unlock()
+			if n.made() != made || err != nil || o.Status != "declined" || o.Reason != "not_judged" {
+				t.Errorf("at the call, handed %+v: %d calls, %v %v; want declined, not put to its judge", handed, n.made(), o, err)
+			}
+		}
+	}
+	t.Run("CONTROL: her composition names another class", func(t *testing.T) {
+		k, n := radio(t, "cooking")
+		if st, text := playOn(k, "front"); st != "done" || n.made() != 1 || len(judgedRows(k)) != 0 || k.PackageJudged("web_radio", "RADIO_PLAY", nil) {
+			t.Fatalf("%s %q, %d calls, rows %v", st, text, n.made(), judgedRows(k))
+		}
+	})
+	t.Run("no judge was ever loaded", func(t *testing.T) {
+		k, n := radio(t, "music")
+		shut(t, k, n, 0, NoJudge)
+	})
+	t.Run("its judge's file is no YAML at all", func(t *testing.T) { // the slip as revisor made it
+		k, n := radio(t, "music")
+		files := wardenFiles(wardenJudges)
+		files["host.yaml"] = "judges: {verb: WARDEN_JUDGE\n  classes [music\n\t- :\n"
+		if err := k.LoadPackage(PluginPackage{Plugin: "warden", Pkg: builtPackage(t, "warden", files), Read: (&wardenHost{}).read}); err == nil {
+			t.Fatal("a host.yaml that is no YAML was taken")
+		}
+		if spec, err := ReadJudges(builtPackage(t, "warden", files).Dir); spec != nil || err == nil {
+			t.Fatalf("CONTROL: the file says something of a judge after all: %+v, %v", spec, err)
+		}
+		shut(t, k, n, 0, NoJudge)
+		k.hold(func() { delete(k.gate.L.T.Judged, "music") }) // CONTROL: without her composition's row this file leaves it open
+		if st, _ := playOn(k, "front"); st != "done" || n.made() != 1 {
+			t.Fatalf("CONTROL: without the row: %s, %d calls", st, n.made())
+		}
+	})
+	t.Run("a judge that was refused names another class", func(t *testing.T) {
+		k, n := radio(t, "music")
+		pkg := builtPackage(t, "warden", wardenFiles(strings.Replace(wardenJudges, "classes: [music]", "classes: [cooking]", 1)))
+		pkg.SHA256 = strings.Repeat("0", 64)
+		if err := k.LoadPackage(PluginPackage{Plugin: "warden", Pkg: pkg, Read: (&wardenHost{}).read}); err == nil {
+			t.Fatal("a package that is not the certified one was taken")
+		}
+		shut(t, k, n, 0, NoJudge)
+	})
+	t.Run("its judge is there, then taken away", func(t *testing.T) {
+		k, n := radio(t, "music")
+		w := &wardenHost{}
+		if err := loadWarden(t, k, w, wardenJudges); err != nil {
+			t.Fatal(err)
+		}
+		if st, text := playOn(k, "front"); st != "done" || n.made() != 1 || w.asked() != 1 { // its judge's word, as without the row
+			t.Fatalf("with its judge: %s %q, %d calls, asked %d", st, text, n.made(), w.asked())
+		}
+		if rows := judgedRows(k); len(rows) != 1 || rows[0]["judge"] != "warden" || rows[0]["went"] != true {
+			t.Fatalf("her log: %v", rows)
+		}
+		if err := k.UnloadPackage("warden"); err != nil {
+			t.Fatal(err)
+		}
+		shut(t, k, n, 1, "warden")
+	})
+}
+
+// A judge whose readings are declared by families (the runtime's second form: of each family exactly one atom
+// holds, a free atom holds or does not) is asked as one declared by sets is. Before her core asked the runtime
+// whether a verb fetches (Has), it looked at the sets alone: such a judge was never asked and every deed of its
+// class was refused as "did not answer". The safe direction, and a judge that nobody notices is not judging.
+func TestAJudgeDeclaredByFamiliesIsAsked(t *testing.T) {
+	k, n, w := noHome(t, true), &soundNode{}, &wardenHost{}
+	if err := k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry}); err != nil {
+		t.Fatal(err)
+	}
+	files := wardenFiles(wardenJudges)
+	sets := "  verbs:\n    WARDEN_JUDGE: [[own_thing], [others_thing], [no_thing], [both_things]]\n"
+	if !strings.Contains(files["host.yaml"], sets) {
+		t.Fatal("the fixture's sets are written another way")
+	}
+	files["host.yaml"] = strings.Replace(files["host.yaml"], sets,
+		"  families:\n    WARDEN_JUDGE: {one_of: [[own_thing, others_thing, no_thing]], any_of: [both_things]}\n", 1)
+	if err := k.LoadPackage(PluginPackage{Plugin: "warden", Pkg: builtPackage(t, "warden", files), Read: w.read}); err != nil {
+		t.Fatal(err)
+	}
+	if st, text := playOn(k, "front"); st != "done" || n.made() != 1 || w.asked() != 1 {
+		t.Fatalf("its own thing: %s %q, %d calls, its judge asked %d times", st, text, n.made(), w.asked())
+	}
+	if st, text := playOn(k, "back"); st != "refused" || n.made() != 1 || w.asked() != 2 || !strings.Contains(text, "somebody else's") {
+		t.Fatalf("another's thing: %s %q, %d calls, asked %d", st, text, n.made(), w.asked())
+	}
+	// an answer that is no answer of these families (two atoms of one family) is none: silent, as with sets
+	w.say = func(map[string]any) (string, error) { return `{"atoms":["own_thing","others_thing"]}`, nil }
+	if st, _ := playOn(k, "front"); st != "refused" || n.made() != 1 {
+		t.Fatalf("two of one family: %s, %d calls", st, n.made())
+	}
+	if rows := judgedRows(k); rows[len(rows)-1]["why"] != "judge_silent" {
+		t.Errorf("her log: %v", rows[len(rows)-1])
+	}
+}

@@ -310,12 +310,27 @@ func (k *Core) judgedBy(class string) string {
 	return ""
 }
 
+// NoJudge stands in her log for the judge of a class that her composition says is judged, and that no package
+// judges: no package's name, so nothing a deed is handed over with can equal it.
+const NoJudge = "(none)"
+
+// needsJudge: her composition says a deed of this class is judged before her director (her director's own rows:
+// Tables.Judged, the class tree closed over by the unit itself). It stands whatever became of the judge: never
+// loaded, refused, a file that is no YAML at all, taken away. No such row in a composition without the unit.
+func (k *Core) needsJudge(class string) bool {
+	return class != "" && k.gate != nil && k.gate.L != nil && k.gate.L.T.Judged[class]
+}
+
 // judgeOf: who judges a class ("" nobody), its declaration, and whether it is there to be asked.
 func (k *Core) judgeOf(class string) (by string, spec JudgeSpec, own *ownRules) {
+	needs := k.needsJudge(class)
 	k.pk.mu.Lock()
 	defer k.pk.mu.Unlock()
 	by = k.judgedBy(class)
 	if by == "" {
+		if needs {
+			return NoJudge, JudgeSpec{}, nil
+		}
 		return "", JudgeSpec{}, nil
 	}
 	j := k.pk.judges[by]
@@ -467,10 +482,14 @@ func (k *Core) judgeStep(ctx context.Context, own *ownRules, from, role, positio
 // judgedAtCall: the same check at the call (B): a deed of a judged class is not called unless what was handed over
 // says that its judge, the one of now, let a deed of this class go on.
 func (k *Core) judgedAtCall(class string, j Judged) bool {
+	needs := k.needsJudge(class)
 	k.pk.mu.Lock()
 	by := k.judgedBy(class)
 	k.pk.mu.Unlock()
-	return by == "" || (j.Went && j.By == by && j.Class == class)
+	if by == "" {
+		return !needs // a class her composition says is judged, and nothing judges it: no word can have let it on
+	}
+	return j.Went && j.By == by && j.Class == class
 }
 
 // PackageJudged: whether a deed of a loaded package (its verb, with the arguments her voice's call would have) is of
@@ -486,6 +505,9 @@ func (k *Core) PackageJudged(pkg, verb string, args map[string]any) bool {
 	k.hold(func() { _, class, ok = k.gate.L.Offered(pkg, verb, personsFrame(args)) })
 	if !ok {
 		return false
+	}
+	if k.needsJudge(class) {
+		return true
 	}
 	k.pk.mu.Lock()
 	defer k.pk.mu.Unlock()

@@ -45,6 +45,11 @@ type Delegate func(ctx context.Context, verb string, f ontolink.Frame) (Carried,
 func (k *Core) carryOut(ctx context.Context, own *ownRules, from, role, position, name, verb string, f ontolink.Frame) (o ontolink.Outcome, text string, err error) {
 	own.call.Lock() // one at a time: its readings, its rules and its call are one deed's
 	said := dialoguegate.SaidOf(ctx)
+	if len(k.Cfg.HoldClasses) > 0 {
+		var class string
+		k.hold(func() { _, class, _ = k.gate.L.Offered(name, verb, f) })
+		said = k.benchHeld(said, name, verb, class)
+	}
 	j, f, end, words := k.judgeStep(ctx, own, from, role, position, name, verb, f, said.Force)
 	if end != nil {
 		own.call.Unlock()
@@ -257,4 +262,16 @@ func (k *Core) itsRules(own *ownRules, name, verb, cmd string, f ontolink.Frame)
 		_, err = own.p.M.Take(append(in, "done("+cmd+")", "refused("+cmd+")")...)
 	})
 	return ok, err
+}
+
+// benchHeld: a test build's hold (Config.HoldClasses): a request for a deed of one of its classes that came with the
+// person's words is put to her director as one that came with none. A call that names no reading (her own, a
+// routine's) and one that is no request are left as they are.
+func (k *Core) benchHeld(said dialoguegate.Said, plugin, what, class string) dialoguegate.Said {
+	if class == "" || said.Force != dialoguegate.Request || said.Quote == "" || said.Quote == "none" || !slices.Contains(k.Cfg.HoldClasses, class) {
+		return said
+	}
+	k.Log.Append(k.Cfg.Now(), "sys", "bench_hold", "", "", map[string]any{"plugin": plugin, "what": what, "class": class}, 1)
+	said.Quote = "none"
+	return said
 }

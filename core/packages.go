@@ -383,7 +383,7 @@ func (k *Core) UnloadPackage(plugin string) error {
 // readingsOf: what its rules read for an act of a verb its host.yaml declares readings for, from its module.
 func (k *Core) readingsOf(name string, b *ontolink.Bridge, read func(context.Context, string, map[string]any) (string, error), own *ownRules) func(string, ontolink.Frame) []string {
 	return func(verb string, f ontolink.Frame) []string {
-		if b.Readings == nil || len(b.Readings.Verbs[verb]) == 0 {
+		if !b.Readings.Has(verb) { // in either form: by sets, or by families (a verb declared by families fetches too)
 			return nil
 		}
 		own.setValues(nil)

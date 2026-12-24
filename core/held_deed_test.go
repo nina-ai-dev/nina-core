@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-core/timers"
 )
@@ -270,5 +272,49 @@ func TestATimerForAWhileIsAskedOnTheConfirmCard(t *testing.T) {
 	}
 	if len(r.k.Asking()) != 0 || !slices.ContainsFunc(r.k.Timers.Items(), func(it timers.Item) bool { return strings.Contains(it.Text, "pasta") }) {
 		t.Fatalf("the yes: open %v, timers %v", r.k.Asking(), r.k.Timers.Items())
+	}
+}
+
+// A test build's hold (Config.HoldClasses): a request for a deed of a named class is put to her director as one that
+// came with no words of the person's own, so it is held for their yes; her log says that it was the bench. Nothing
+// else is touched: another class, and a call that names no reading.
+func TestATestBuildsHoldAsksFirst(t *testing.T) {
+	k, n := noHome(t, true), &soundNode{}
+	if err := k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry}); err != nil {
+		t.Fatal(err)
+	}
+	bench := func() (out []map[string]any) {
+		_ = k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "bench_hold" {
+				row := map[string]any{}
+				_ = json.Unmarshal(e.Data, &row)
+				out = append(out, row)
+			}
+			return nil
+		}, "sys")
+		return out
+	}
+	if st, text := playOn(k, "front"); st != "done" || n.made() != 1 || len(k.Asking()) != 0 { // CONTROL: their own words
+		t.Fatalf("CONTROL: %s %q, %d calls", st, text, n.made())
+	}
+	k.Cfg.HoldClasses = []string{"music"}
+	st, text := playOn(k, "front")
+	if st != "refused" || !strings.Contains(text, "Ask the person") || n.made() != 1 || len(k.Asking()) != 1 {
+		t.Fatalf("held by the bench: %s %q, %d calls, asking %v", st, text, n.made(), k.Asking())
+	}
+	if rows := bench(); len(rows) != 1 || rows[0]["class"] != "music" || rows[0]["plugin"] != "web_radio" {
+		t.Errorf("her log says of the bench: %v", rows)
+	}
+	if answered, became := k.ConfirmSays(ViaRoom, "yes"); !answered || n.made() != 2 {
+		t.Fatalf("the yes: answered %v %q, %d calls", answered, became, n.made())
+	}
+	// a request that names no reading (a task of hers, a routine's step: no model quoted anybody) is as it was
+	if st, text = playAs(k, FromVoice, "front", dialoguegate.Request, ""); st != "done" || n.made() != 3 || len(bench()) != 1 {
+		t.Errorf("a request with no reading: %s %q, %d calls, the bench's rows %v", st, text, n.made(), bench())
+	}
+	made := n.made()
+	k.Cfg.HoldClasses = []string{"cooking"} // another class: not this deed
+	if st, text = playOn(k, "front"); st != "done" || n.made() != made+1 || len(bench()) != 1 {
+		t.Fatalf("another class held: %s %q, %d calls, rows %v", st, text, n.made(), bench())
 	}
 }
