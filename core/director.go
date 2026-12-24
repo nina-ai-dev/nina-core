@@ -65,6 +65,20 @@ func (k *Core) OpenDirector(c DirectorConfig) error {
 	g.L.Kept = func(ds []ontolink.DoneDeed) {
 		k.Log.Append(k.Cfg.Now(), "ontology", "done-deeds", "", "", map[string]any{"deeds": ds}, 1)
 	}
+	// Which of her rules each question fired, with the rule's own sentence: the "why" of her trace where she has no
+	// home (the car's narration card reads these rows; with a home her loop says them itself, loopnarrate.go).
+	g.L.Fired = func(_ ontolink.Frame, cause string, fired []ontolink.Fired) {
+		rules := make([]map[string]any, 0, len(fired))
+		for _, f := range fired {
+			if f.Rule != "" {
+				// says: the rule's %% sentence with its slots bound from the ground rule, as she would say it
+				rules = append(rules, map[string]any{"rule": f.Rule, "says": k.sayRule(f.Doc, f.Rule, nil, nil), "kind": f.Kind})
+			}
+		}
+		if len(rules) > 0 {
+			k.Log.Append(k.Cfg.Now(), "ontology", "fired", "", "", map[string]any{"cause": cause, "rules": rules}, 1)
+		}
+	}
 	k.gate, k.own = g, &ownDirector{m: m}
 	return nil
 }

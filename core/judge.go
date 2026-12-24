@@ -309,7 +309,8 @@ func (k *Core) judgeStep(ctx context.Context, own *ownRules, from, role, name, v
 	if by == "" {
 		return Judged{}, f, nil, ""
 	}
-	row := map[string]any{"plugin": name, "verb": verb, "deed": deed, "class": class, "judge": by, "role": role, "went": false}
+	row := map[string]any{"plugin": name, "verb": verb, "deed": deed, "class": class, "judge": by, "role": role, "went": false,
+		"cause": askCause(role, verb, name)}
 	stop := func(reason, words string) (Judged, ontolink.Frame, *ontolink.Outcome, string) {
 		row["why"] = reason
 		k.packageLog("judged", row)

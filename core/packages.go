@@ -476,8 +476,15 @@ func (k *Core) callPackage(ctx context.Context, from, name string, args map[stri
 		})
 	}
 	k.packageLog("call", map[string]any{"plugin": name, "verb": verb, "frame": f, "from": from, "role": role,
-		"status": o.Status, "reason": o.Reason, "because": o.Because, "error": errText(err)})
+		"status": o.Status, "reason": o.Reason, "because": o.Because, "error": errText(err), "cause": askCause(role, verb, name)})
 	return packageWords(name, verb, o, said, err)
+}
+
+// askCause: the cause her link gives the question a call of a package's verb asks of her director (ontolink
+// Link.Person, Link.Ask). The call's row in her log says it, and so does the row of the rules that question fired
+// (director.go, "fired"): by it the two are one step of her trace. A test holds it to the link's own.
+func askCause(role, verb, plugin string) string {
+	return fmt.Sprintf("%s: %s of %s", role, verb, plugin)
 }
 
 // packageWords: what became of a package's call, for whoever made it: its status and her words. said: a delegate's

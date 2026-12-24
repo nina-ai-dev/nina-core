@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -406,6 +407,66 @@ func TestWhatWasSaidReachesHerDirectorWithAPackagesDeed(t *testing.T) {
 		st, text := askRadioAs(k, "RADIO_PLAY", c.force, c.quote)
 		if called := n.made() != ""; called != c.called {
 			t.Errorf("%s: called %v, want %v (%s %q)", c.name, called, c.called, st, text)
+		}
+	}
+}
+
+// Where she has no home, her log says which of her rules each question to her director fired, with the rule's own
+// sentence, its slots bound: the "why" beside the "what" of her trace (the car's narration card reads it).
+func TestHerLogSaysWhichRuleFiredAndItsSentence(t *testing.T) {
+	k := noHome(t, true)
+	n := &radioNode{reads: "sounding", say: says("confirmed", "Radio Paradise")}
+	radio(t, k, n)
+	fired := func() (out []string) {
+		_ = k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			var d struct {
+				Cause string
+				Rules []struct{ Rule, Says string }
+			}
+			if e.Kind == "fired" && json.Unmarshal(e.Data, &d) == nil {
+				for _, r := range d.Rules {
+					out = append(out, d.Cause+" | "+r.Rule+" | "+r.Says)
+				}
+			}
+			return nil
+		}, "ontology")
+		return out
+	}
+	if got := fired(); len(got) != 0 {
+		t.Fatalf("before anything was asked: %q", got)
+	}
+	askRadioAs(k, "RADIO_PLAY", dialoguegate.Question, "t1|is the radio on")
+	got := fired()
+	if len(got) != 1 || !strings.HasPrefix(got[0], "owner: RADIO_PLAY of web_radio | leave[") || !strings.Contains(got[0], "F=question") ||
+		!strings.Contains(got[0], "what was said was a question") || strings.Contains(got[0], "{") {
+		t.Fatalf("a question about the radio: %q, want the rule that left it and its sentence with its slots bound", got)
+	}
+	askRadioAs(k, "RADIO_PLAY", dialoguegate.Request, "t2|play radio paradise")
+	got = fired()
+	if len(got) < 2 || !strings.Contains(got[1], "| admit[") || n.made() == "" {
+		t.Errorf("a request in their own words: %q", got)
+	}
+	// the call's own row names the same cause as the rows of the rules its question fired: by it they are one step
+	var calls, own int
+	_ = k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		var d struct{ Cause string }
+		if e.Kind == "package-call" && json.Unmarshal(e.Data, &d) == nil {
+			calls++
+			for _, row := range got {
+				if strings.HasPrefix(row, d.Cause+" | ") {
+					own++
+					break
+				}
+			}
+		}
+		return nil
+	}, "ontology")
+	if calls != 2 || own != 2 {
+		t.Errorf("%d calls in her log, %d with the cause of the rules they fired, want 2 and 2 (%q)", calls, own, got)
+	}
+	for _, row := range got {
+		if strings.Contains(row, "{") || strings.HasSuffix(row, "| ") {
+			t.Errorf("a rule with no sentence, or one not bound: %q", row)
 		}
 	}
 }
