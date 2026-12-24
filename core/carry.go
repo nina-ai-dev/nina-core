@@ -153,10 +153,14 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 	if err == nil && c.Status != "sent" && c.Status != "confirmed" && c.Status != "failed" {
 		err = fmt.Errorf("its delegate said %q, which is no outcome", c.Status)
 	}
-	if err != nil { // not known: noted as sent, never as done and never as undone
+	if err != nil { // not known: never as done and never as undone
 		k.packageLog("carry", map[string]any{"plugin": name, "verb": verb, "status": "unknown", "error": err.Error()})
-		settle("sent")
-		k.settleLater(own, name, verb, t, c.Later)
+		if c.Later == nil { // and nothing will say: her link closes its ticket as not known (the fourth end)
+			settle("unknown")
+		} else {
+			settle("sent")
+			k.settleLater(own, name, verb, t, c.Later)
+		}
 		return deed("sent", "unknown"), "", nil
 	}
 	k.packageLog("carry", map[string]any{"plugin": name, "verb": verb, "status": c.Status, "text": c.Text})
@@ -194,7 +198,12 @@ func (k *Core) settleLater(own *ownRules, name, verb string, t ontolink.Ticket, 
 		case known && c.Status == "failed":
 			k.hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: "failed"}) })
 		default:
+			// Never known: her link closes the ticket as a sent one that no reading will confirm (metis-runtime
+			// 60f99ce: nothing is noted, what the request began is left, a person's deed stays theirs to take back).
+			// Before, nothing was said and the ticket stayed open until the plugin went (revisor's finding 10f).
+			// What goes on of its class is then the plugin's state's word (pkgoing.go).
 			c.Status = "unknown"
+			k.hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: "unknown"}) })
 		}
 		k.packageLog("carry-later", map[string]any{"plugin": name, "verb": verb, "status": c.Status, "text": c.Text, "error": errText(err)})
 	}()

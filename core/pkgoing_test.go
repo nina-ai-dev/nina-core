@@ -333,3 +333,62 @@ func TestTwoPackagesOfOneClass(t *testing.T) {
 		t.Errorf("two begins at once: rows %q, told %d times, her director holds it %d times", got, told, goingNow(t, k, "music"))
 	}
 }
+
+// A deed that was sent and is never known (revisor's finding 10f): her link closes its ticket as not known, where
+// before nothing was said and the ticket stayed open until the plugin went. Nothing is noted of it: what goes on of
+// its class is the plugin's state's word, before and after. And a call that is not answered at all, with nothing to
+// come, is closed the same way.
+func TestADeedNeverKnownClosesItsTicket(t *testing.T) {
+	k := noHome(t, true)
+	n := &radioNode{reads: "sounding", say: says("confirmed", "Radio Paradise")}
+	radio(t, k, n)
+	closed := func() (c int) { // her link's rows of a ticket closed as not known
+		_ = k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "crossing" && strings.Contains(string(e.Data), "not known, and closed") {
+				c++
+			}
+			return nil
+		}, "ontology")
+		return c
+	}
+	wait := func(want int, what string) {
+		t.Helper()
+		for end := time.Now().Add(2 * time.Second); closed() != want && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		}
+		if got := closed(); got != want {
+			t.Fatalf("%s: %d tickets closed as not known, want %d", what, got, want)
+		}
+	}
+	if st, text := askRadio(k, "RADIO_PLAY"); st != "done" || goingNow(t, k, "music") != 1 {
+		t.Fatalf("the play: %s %q, music going %d times", st, text, goingNow(t, k, "music"))
+	}
+	wait(0, "CONTROL, a deed that was confirmed")
+
+	// a stop that is sent, and whose end never comes (its channel closes with nothing said)
+	later := make(chan Carried)
+	n.say = func(context.Context) (Carried, error) { return Carried{Status: "sent", Later: later}, nil }
+	if st, text := askRadio(k, "RADIO_STOP"); st != "sent" {
+		t.Fatalf("the stop: %s %q", st, text)
+	}
+	wait(0, "sent, its end not yet known")
+	close(later)
+	wait(1, "its end never known")
+	if g := goingNow(t, k, "music"); g != 1 {
+		t.Errorf("an end of music that is not known: her director holds music going %d times, want 1 (nothing is noted of it)", g)
+	}
+	if err := k.PackageGoing("web-radio", "music", false); err != nil { // the radio's state says what is: it stopped
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(2 * time.Second); goingNow(t, k, "music") != 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	}
+	if g := goingNow(t, k, "music"); g != 0 {
+		t.Errorf("the state's word after it: music going %d times, want 0", g)
+	}
+
+	// a call that is not answered, and nothing is to come
+	n.say = func(context.Context) (Carried, error) { return Carried{}, fmt.Errorf("its process is gone") }
+	if st, text := askRadio(k, "RADIO_PLAY"); st != "unknown" {
+		t.Fatalf("a play that is not answered: %s %q", st, text)
+	}
+	wait(2, "not answered, nothing to come")
+}
