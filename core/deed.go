@@ -186,7 +186,7 @@ func (k *Core) HoldDoubted(ctx context.Context, plugin, tool, deed, class string
 	}
 	id, carried := fmt.Sprintf("d-%d", d.t.ID), ""
 	k.HoldForConfirmation(Held{ID: id, Demander: "rules", Plugin: plugin, Tool: tool, Deed: deed, Class: class,
-		What: heldWords(deed, class, args), Ask: d.o.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0,
+		What: heldWords(deed, class, args), Why: d.o.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0,
 		Answer: func(choice string) (string, error) {
 			if choice == ConfirmNo {
 				end("dropped")
@@ -214,7 +214,7 @@ func (k *Core) HoldDoubted(ctx context.Context, plugin, tool, deed, class string
 		}})
 	switch {
 	case slices.Contains(k.Asking(), id): // open: her card asks it
-		return d.o.Asking() + " Ask the person this, once. Her screens show it as a card (" + k.answersInWords(", ") + "); it goes only on the person's own yes.", true
+		return k.heldAsks(heldWords(deed, class, args), d.o.Said, true), true
 	case carried != "": // her rules' own yes (the owner near): done at once
 		return carried, true
 	}

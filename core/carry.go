@@ -116,7 +116,7 @@ func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string
 	}
 	id, went := fmt.Sprintf("d-%d", t.ID), false
 	k.HoldForConfirmation(Held{ID: id, Demander: "rules", Plugin: name, Tool: verb, Deed: t.Deed, Class: t.Class,
-		What: heldWords(t.Deed, t.Class, args), Ask: doubt.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0,
+		What: heldWords(t.Deed, t.Class, args), Why: doubt.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0,
 		Answer: func(choice string) (string, error) {
 			if choice == ConfirmNo {
 				var e error
@@ -153,7 +153,7 @@ func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string
 	case went: // her rules' own yes (the owner near): the deed was made at once
 		return o, text, err
 	case slices.Contains(k.Asking(), id): // open: the person is asked
-		return doubt, doubt.Asking() + " Ask the person this, once. It goes only on the person's own yes.", nil
+		return doubt, k.heldAsks(heldWords(t.Deed, t.Class, args), doubt.Said, true), nil
 	}
 	return doubt, "", nil // her registry would not ask it: the refusal stands
 }

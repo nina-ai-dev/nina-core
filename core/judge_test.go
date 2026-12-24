@@ -548,7 +548,7 @@ func framed(f ontolink.Frame, kv ...string) ontolink.Frame {
 func TestAHeldDeedIsJudgedOnce(t *testing.T) {
 	k, n, w := judgedRadio(t)
 	st, text := playAs(k, FromVoice, "front", dialoguegate.Request, "none") // no words of the person's: held for their yes
-	if st != "refused" || !strings.Contains(text, "Ask the person") || n.made() != 0 || len(k.Asking()) != 1 || w.asked() != 1 {
+	if st != "refused" || !strings.Contains(text, "Ask them now, once, exactly this") || n.made() != 0 || len(k.Asking()) != 1 || w.asked() != 1 {
 		t.Fatalf("held: %s %q, %d calls, asking %v, its judge asked %d times", st, text, n.made(), k.Asking(), w.asked())
 	}
 	answered, became := k.ConfirmSays(ViaRoom, "yes")

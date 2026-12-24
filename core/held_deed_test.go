@@ -19,7 +19,7 @@ import (
 
 // B (choice-cards, the user: "wherever her rules hold a call for consent, the same confirm card opens at the hold"):
 // a plugin's deed her rules doubt (a request with no words heard for it: R9's google_calendar_remove) is asked on
-// her confirm card, its question her rules' own, and the call goes on the person's yes, once. CONTROLs: a no carries
+// her confirm card, its question what the deed is ("May I …?"), and the call goes on the person's yes, once. CONTROLs: a no carries
 // nothing; a deed her rules admit opens no card; a deed they decline is not held.
 func TestADoubtedDeedOpensTheConfirmCardAndGoesOnTheYes(t *testing.T) {
 	r := newRig(t, tasks.All)
@@ -43,11 +43,20 @@ func TestADoubtedDeedOpensTheConfirmCardAndGoesOnTheYes(t *testing.T) {
 		}
 		text, asked := r.k.HoldDoubted(ctx, plugin, tool, deed, class, args, carry)
 		cards := r.k.ConfirmCards()
-		if !asked || len(cards) != 1 || !strings.Contains(text, "shall I?") {
+		if !asked || len(cards) != 1 {
 			t.Fatalf("held: asked %v, %q, cards %v", asked, text, cards)
 		}
-		if p := cards[0].Premises; len(p) != 2 || !strings.Contains(p[1], "shall I?") || !strings.Contains(text, p[1]) {
-			t.Fatalf("the card's question is not her rules' own: %q (said %q)", p, text)
+		// ONE QUESTION, what the deed is, the same on the card and for her voice; her rules' own sentence (why it is
+		// held) is on no card, and her model has it after the mark that it is never said
+		const question, rule = "May I remove the appointment: summary “invented rehearsal”?", "You did not ask me in your own words"
+		if p := cards[0].Premises; len(p) != 2 || p[1] != question || !strings.Contains(text, "exactly this and nothing else: \""+question+"\"") {
+			t.Fatalf("the card's question and her voice's are not the one question: %q (said %q)", p, text)
+		}
+		if said, why := strings.Index(text, "never said"), strings.Index(text, rule); said < 0 || why < said || strings.Count(text, rule) != 1 {
+			t.Fatalf("her rules' sentence is not marked as not for saying: %q", text)
+		}
+		if strings.Contains(text, "Not done yet") || strings.Contains(text, "Her rules: \"") {
+			t.Fatalf("the held answer begins with words she said to the person: %q", text)
 		}
 		if v := r.k.OpenCards(); !slices.ContainsFunc(v, func(c CardView) bool { return c.Card == cards[0].ID && c.Question == cards[0].Premises[1] }) {
 			t.Fatalf("her screens' card: %v", v)
@@ -97,6 +106,84 @@ func TestADoubtedDeedOpensTheConfirmCardAndGoesOnTheYes(t *testing.T) {
 	}
 	if _, asked := r.k.HoldDoubted(ctx, plugin, tool, deed, class, args, carry); asked || slices.ContainsFunc(r.k.Asking(), func(a string) bool { return strings.HasPrefix(a, "d-") }) {
 		t.Fatal("CONTROL: a declined deed was held")
+	}
+}
+
+// ONE CARD FOR ONE DEED (ivx-image in a guest, 2026-12-24: "the same question twice stands open twice": a second
+// identical ask within the first one's two minutes opened a second card, a yes answered the newer, and the older
+// stayed, open, to be pressed again). The same deed held again while its question is open is the same question: the
+// same card, whose time begins anew; one answer is both holds', and the deed is made ONCE. CONTROLS: another deed
+// (other words) is a second card; a no makes nothing; nobody answering, both lapse together, at the later time.
+func TestTheSameDeedHeldTwiceIsOneQuestion(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	const plugin, tool, deed, class = "google-services", "google_calendar_remove", "remove", "appointment"
+	unheard := dialoguegate.Said{Force: "request", Quote: "none"}
+	carried := map[string]int{}
+	ctx := dialoguegate.WithQuote(dialoguegate.WithForce(context.Background(), "request"), "none")
+	hold := func(summary string) string {
+		t.Helper()
+		if done, refusal := r.k.JudgeDeedAs(plugin, tool, deed, class, unheard); done != nil || refusal == "" {
+			t.Fatalf("not doubted: %q", refusal)
+		}
+		text, asked := r.k.HoldDoubted(ctx, plugin, tool, deed, class, map[string]any{"summary": summary}, func() metishome.Outcome {
+			carried[summary]++
+			return metishome.Outcome{Status: "done", Text: "Removed."}
+		})
+		if !asked || !strings.Contains(text, "May I remove the appointment: summary “"+summary+"”?") {
+			t.Fatalf("held %s: asked %v, %q", summary, asked, text)
+		}
+		return text
+	}
+	rowsOf := func(kind string) int {
+		n := 0
+		r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == kind {
+				n++
+			}
+			return nil
+		}, "confirm")
+		return n
+	}
+	first := hold("rehearsal")
+	card := r.k.ConfirmCards()[0].ID
+	r.k.confirm.open[0].at -= 100 // asked 100 s ago
+	if second := hold("rehearsal"); second != first {
+		t.Errorf("the second ask of the same deed is told another question:\n%q\n%q", first, second)
+	}
+	if c := r.k.ConfirmCards(); len(c) != 1 || c[0].ID != card || len(r.k.Asking()) != 2 || rowsOf("same") != 1 {
+		t.Fatalf("the same deed held twice: cards %v, asking %v, same rows %d", c, r.k.Asking(), rowsOf("same"))
+	}
+	r.k.confirm.open[0].at -= 100 // 100 s after the second ask: 200 after the first, which alone would have lapsed
+	r.k.confirmLapse()
+	if len(r.k.ConfirmCards()) != 1 {
+		t.Fatal("the question's time did not begin anew with the second ask")
+	}
+	hold("dentist") // CONTROL: another deed is another card
+	if c := r.k.ConfirmCards(); len(c) != 2 {
+		t.Fatalf("CONTROL: another deed: cards %v", c)
+	}
+	if err := r.k.ConfirmTap(card, ConfirmYes); err != nil {
+		t.Fatal(err)
+	}
+	if c := r.k.ConfirmCards(); carried["rehearsal"] != 1 || len(c) != 1 || c[0].ID == card || len(r.k.Asking()) != 1 || rowsOf("same_closed") != 1 {
+		t.Fatalf("one yes: made %d times, cards %v, asking %v, same_closed rows %d", carried["rehearsal"], c, r.k.Asking(), rowsOf("same_closed"))
+	}
+	if err := r.k.ConfirmTap(card, ConfirmYes); err == nil {
+		t.Error("the answered card can be pressed again")
+	}
+	if err := r.k.ConfirmTap(r.k.ConfirmCards()[0].ID, ConfirmNo); err != nil || carried["dentist"] != 0 {
+		t.Fatalf("CONTROL: a no: %v, made %d", err, carried["dentist"])
+	}
+
+	hold("rehearsal") // and nobody answering: both lapse together
+	hold("rehearsal")
+	r.k.confirm.open[0].at -= confirmOpen
+	r.k.confirmLapse()
+	if len(r.k.ConfirmCards()) != 0 || len(r.k.Asking()) != 0 || carried["rehearsal"] != 1 || rowsOf("same_closed") != 2 {
+		t.Fatalf("a lapse: cards %v, asking %v, made %d, same_closed rows %d", r.k.ConfirmCards(), r.k.Asking(), carried["rehearsal"], rowsOf("same_closed"))
 	}
 }
 
@@ -299,7 +386,7 @@ func TestATestBuildsHoldAsksFirst(t *testing.T) {
 	}
 	k.Cfg.HoldClasses = []string{"music"}
 	st, text := playOn(k, "front")
-	if st != "refused" || !strings.Contains(text, "Ask the person") || n.made() != 1 || len(k.Asking()) != 1 {
+	if st != "refused" || !strings.Contains(text, "Ask them now, once, exactly this") || n.made() != 1 || len(k.Asking()) != 1 {
 		t.Fatalf("held by the bench: %s %q, %d calls, asking %v", st, text, n.made(), k.Asking())
 	}
 	if rows := bench(); len(rows) != 1 || rows[0]["class"] != "music" || rows[0]["plugin"] != "web_radio" {

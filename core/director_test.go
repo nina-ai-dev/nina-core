@@ -481,7 +481,7 @@ func TestADoubtedPackagesDeedGoesOnThePersonsYes(t *testing.T) {
 	unquoted := func() (string, string) { return askRadioAs(k, "RADIO_PLAY", dialoguegate.Request, "none") }
 
 	st, text := unquoted() // a request the interpreter read with no words of the person's: her rules hold it
-	if st != "refused" || !strings.Contains(text, "Ask the person") || n.made() != "" || len(k.Asking()) != 1 {
+	if st != "refused" || !strings.Contains(text, "Ask them now, once, exactly this") || n.made() != "" || len(k.Asking()) != 1 {
 		t.Fatalf("held: %s %q, calls %q, asking %v", st, text, n.made(), k.Asking())
 	}
 	if answered, became := k.ConfirmSays(ViaRoom, "no"); !answered || n.made() != "" || len(k.Asking()) != 0 {

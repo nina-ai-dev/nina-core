@@ -54,9 +54,12 @@ type Held struct {
 	Deed     string // its deed and class (the plugin's ontology.yaml)
 	Class    string
 	What     string // the exact call, in words: what she names when she asks
-	// Ask: the question in her rules' own words (the rule that held it: an ontolink Outcome's Said), the card's and
-	// her voice's; "": "may I <What>?"
-	Ask string
+	// Why: the rule that held it, in its own words (an ontolink Outcome's Said: "You did not ask me in your own words
+	// to begin the music: shall I?"). For her model, marked as not for saying, and for her log. It is NOT the question:
+	// the person is asked what, "May I <What>?", the same on the card and in her voice (asked). It was the question
+	// until 2026-12-24: counted with her real model in a car, she read the rule's sentence out to the person 18 times
+	// in 50, 4 of them turned round ("I didn't ask you in your own words"), and the card's head was the rule's too.
+	Why string
 	// Spoken: its question goes back in the call's own result, to the person whose turn made the call (her voice's
 	// tool, a task she was handed, their message): no note asks it again. One question per hold (F4b, the office
 	// harness, 2026-12-19: the remove of "water the plants" asked twice, the result's and the note's). A hold no
@@ -72,10 +75,37 @@ type Held struct {
 type asking struct {
 	Held
 	at float64
+	// same: the same deed held again while this question was open. One question and one card for one deed: its time
+	// began anew with each, and its answer is theirs too (settle: the deed is made once).
+	same []Held
 }
 
 // asked: the question the person is asked, on the card and in her voice.
-func (a *asking) asked() string { return firstNonEmpty(a.Ask, sentence("may I "+a.What)) }
+func (a *asking) asked() string { return heldQuestion(a.What) }
+
+// heldQuestion: the one question a person is asked of a held deed, in what it is and nothing of why.
+func heldQuestion(what string) string { return sentence("may I " + what) }
+
+// sameDeed: h is the deed this question is open for: the same call in words, of the same tool.
+func (a *asking) sameDeed(h Held) bool {
+	return a.Plugin == h.Plugin && a.Tool == h.Tool && a.Deed == h.Deed && a.Class == h.Class && a.What == h.What && a.Demander == h.Demander
+}
+
+// heldAsks: what the maker of a held call is told when its question goes back in the call's own result (Held.Spoken:
+// her voice's tool, a task of hers): the question to put, and what is not for saying. card: her screens show it too.
+// Nothing here begins "Not done yet" or names a start: she said those to the person (5 and 4 times in 50).
+func (k *Core) heldAsks(what, why string, card bool) string {
+	s := "Held for the person's yes, and nothing has happened. Ask them now, once, exactly this and nothing else: \"" + heldQuestion(what) +
+		"\" Do not say that it began or will begin. Their answer is theirs: "
+	if card {
+		s += "in their own words or on the card your screens show (" + k.answersInWords(", or ") + "); "
+	}
+	s += "you cannot give it, and you call nothing for it."
+	if why != "" {
+		s += " For you alone, never said: why it is held, in her rules' words: \"" + why + "\""
+	}
+	return s
+}
 
 // question: her rules' ask_person for it.
 func (a *asking) question() string {
@@ -137,15 +167,29 @@ func (k *Core) HoldForConfirmation(h Held) string {
 		return "dropped"
 	}
 	k.confirm.mu.Lock()
-	k.confirm.open = append(k.confirm.open, &asking{Held: h, at: k.Cfg.Now()})
+	var first *asking
+	for _, a := range k.confirm.open {
+		if a.sameDeed(h) {
+			first = a
+		}
+	}
+	if first != nil { // the same deed is asked already: its question, its card, and its time begins anew
+		first.same, first.at = append(first.same, h), k.Cfg.Now()
+	} else {
+		k.confirm.open = append(k.confirm.open, &asking{Held: h, at: k.Cfg.Now()})
+	}
 	k.confirm.mu.Unlock()
+	if first != nil {
+		k.confirmLog("same", h, map[string]any{"as": first.ID, "why": "the same deed is asked already: one question and one card"})
+		return "asked"
+	}
 	k.publishConfirms()
 	k.carLater()
 	if !h.Spoken {
-		k.View.SayKey("security", "important+ask", askKey(h.ID), fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
-			"what: %s They answer %s, in their own words or on your screen's card. Their answer is "+
+		k.View.SayKey("security", "important+ask", askKey(h.ID), fmt.Sprintf("Before %s goes, ask the person now, once, exactly "+
+			"this and nothing else: \"%s\" They answer %s, in their own words or on your screen's card. Their answer is "+
 			"theirs: you cannot give it, and nothing you call answers it; call nothing for it, and do not ask for it again "+
-			"by calling the tool again.", h.Tool, firstNonEmpty(h.Ask, "may you "+h.What+"?"), k.answersInWords(", or ")))
+			"by calling the tool again.", h.Tool, heldQuestion(h.What), k.answersInWords(", or ")))
 	}
 	k.loop.mu.Lock()
 	k.loop.askedN++ // a person was asked: a round's gain that is neither progress nor waste (pursuit.go)
@@ -217,13 +261,16 @@ func (k *Core) answerFor(words string) (*asking, string) {
 	return nil, ""
 }
 
-// Asking: the open questions' IDs, oldest first.
+// Asking: the IDs of the held calls a question is open for, oldest question first.
 func (k *Core) Asking() []string {
 	k.confirm.mu.Lock()
 	defer k.confirm.mu.Unlock()
 	ids := make([]string, 0, len(k.confirm.open))
 	for _, a := range k.confirm.open {
 		ids = append(ids, a.ID)
+		for _, h := range a.same { // held again as the same deed: asked by the same question
+			ids = append(ids, h.ID)
+		}
 	}
 	return ids
 }
@@ -314,6 +361,13 @@ func (k *Core) confirmLapse() {
 func (k *Core) settle(a *asking, choice, became, why string) string {
 	h := a.Held
 	res, err := h.Answer(choice)
+	k.confirm.mu.Lock()
+	same := slices.Clone(a.same)
+	k.confirm.mu.Unlock()
+	for _, twin := range same { // the same deed held again: answered by this answer, and never made a second time
+		_, e := twin.Answer(ConfirmNo)
+		k.confirmLog("same_closed", twin, map[string]any{"as": h.ID, "choice": choice, "why": "one answer for one deed: made once, with the first", "error": errText(e)})
+	}
 	k.close(a)
 	k.confirmLog(became, h, map[string]any{"choice": choice, "why": why, "result": res, "error": errText(err)})
 	if choice == ConfirmNo {
