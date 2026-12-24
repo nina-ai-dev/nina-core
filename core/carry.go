@@ -42,10 +42,10 @@ type Delegate func(ctx context.Context, verb string, f ontolink.Frame) (Carried,
 //
 // Before her director, a deed of a class that a package judges is put to that package (judgeStep), and what it said
 // goes with the deed to its call, now or at the person's yes: a held deed is judged once, when it is asked.
-func (k *Core) carryOut(ctx context.Context, own *ownRules, from, role, name, verb string, f ontolink.Frame) (o ontolink.Outcome, text string, err error) {
+func (k *Core) carryOut(ctx context.Context, own *ownRules, from, role, position, name, verb string, f ontolink.Frame) (o ontolink.Outcome, text string, err error) {
 	own.call.Lock() // one at a time: its readings, its rules and its call are one deed's
 	said := dialoguegate.SaidOf(ctx)
-	j, f, end, words := k.judgeStep(ctx, own, from, role, name, verb, f, said.Force)
+	j, f, end, words := k.judgeStep(ctx, own, from, role, position, name, verb, f, said.Force)
 	if end != nil {
 		own.call.Unlock()
 		return *end, words, nil

@@ -50,6 +50,26 @@ func (k *Core) HeardFrom(position string) {
 	k.heard.mu.Unlock()
 }
 
+// asksFrom: who asks, and from where, in ONE look: the role asksAs gives and the place the turn was heard from, read
+// together. A deed is asked, judged and carried with this pair and never with a role and a place read at two moments:
+// a deed that waits behind another of its plugin while somebody else is heard would else be judged with the first
+// speaker's role at the second speaker's seat (revisor, s-9421bfa0, the step's code, fault 2).
+func (k *Core) asksFrom() (role, position string) {
+	k.heard.mu.Lock()
+	position = k.heard.at
+	if k.Cfg.Seats != nil {
+		role = k.Cfg.Seats.RoleAt(position)
+	}
+	k.heard.mu.Unlock()
+	switch {
+	case k.speaker != "":
+		role = k.speaker
+	case role == "":
+		role = Owner
+	}
+	return role, position
+}
+
 // spokenAs: the role of whoever is speaking now, where she tells people apart ("" where she does not).
 func (k *Core) spokenAs() string {
 	if k.Cfg.Seats == nil {

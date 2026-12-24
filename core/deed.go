@@ -57,6 +57,15 @@ func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, 
 			"deed": deed, "class": class, "said": named, "status": "unreached"}, 1)
 		return nil, fmt.Sprintf("Not done: nothing here does %s (no device of that kind is part of her home). Say so; do not try another way.", class)
 	}
+	if by, _, _ := k.judgeOf(class); by != "" {
+		// A class that a package judges: a deed of it goes on only by the step before her director, which a
+		// package's deed through its delegate has (carry.go) and a module's tool has not. So it is not done here
+		// (revisor, s-9421bfa0, the step's code, fault 1: "whatever way a deed came in").
+		k.Log.Append(k.Cfg.Now(), "ontology", "tool-deed", "", "", map[string]any{"plugin": plugin, "tool": tool,
+			"deed": deed, "class": class, "said": named, "status": "declined", "reason": "not_judged", "judge": by}, 1)
+		words, _ := judgeWords(plugin, deed+" "+class, "not_judged", "")
+		return nil, words
+	}
 	name := strings.Join([]string{"tool", plugin, tool, deed, class}, ":")
 	// its offer beside her domains' (Add refuses a name she has: the same offer, added by an earlier call)
 	_ = g.L.Add(name, &ontolink.Plugin{Bridge: &ontolink.Bridge{Plugin: name, Offers: map[string]ontolink.Offer{tool: {Deed: deed, Class: class}}}})

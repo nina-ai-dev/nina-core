@@ -114,6 +114,10 @@ func (k *Core) LoadPackage(pp PluginPackage) error {
 	// below shuts its classes, it does not open them.
 	judges, err := ReadJudges(pp.Pkg.Dir)
 	if err != nil {
+		if judges != nil { // a declaration she does not take, whose classes could be read: entered as refused, and shut
+			_ = k.enterJudge(name, judges)
+			k.refuseJudge(name, err.Error())
+		}
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	if judges != nil {
@@ -458,12 +462,20 @@ func (k *Core) callPackage(ctx context.Context, from, name string, args map[stri
 		k.packageLog("call", map[string]any{"plugin": name, "verb": verb, "from": from, "status": "declined", "reason": "hosted"})
 		return "refused", fmt.Sprintf("Not done: %s of %s is not for you to call: it is asked by Nina's own host only. Do not call it again.", strings.ToLower(verb), name)
 	}
-	role := k.asksAs()
+	role, position := k.asksFrom() // who asks and from where: one look, handed down together
 	var o ontolink.Outcome
 	var err error
 	said := "" // a delegate's words for what became of it
 	if own.carry != nil {
-		o, said, err = k.carryOut(ctx, own, from, role, name, verb, f)
+		o, said, err = k.carryOut(ctx, own, from, role, position, name, verb, f)
+	} else if deed, class, by := k.judgeFor(name, verb, f); by != "" {
+		// A deed of a judged class goes on only by the step before her director, which is on the delegate's way
+		// (carryOut). A package without a delegate carries its deeds out by its own rules, with no place for the
+		// check at the call: its deed of such a class is not put to the judge, so it is not done (revisor, the
+		// step's code, fault 1: "whatever way a deed came in").
+		k.packageLog("judged", map[string]any{"plugin": name, "verb": verb, "deed": deed, "class": class, "judge": by,
+			"role": role, "went": false, "why": "not_judged", "cause": askCause(role, verb, name)})
+		o = ontolink.Outcome{Status: "declined", Reason: "not_judged", Deed: deed, Class: class}
 	} else {
 		k.hold(func() {
 			k.pk.mu.Lock()

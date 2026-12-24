@@ -69,7 +69,8 @@ type Judged struct {
 }
 
 // ReadJudges reads a package's declaration from its folder: nil when it says none. An error: its host.yaml cannot be
-// read, or the declaration has a word that is not one of its own.
+// read, or the declaration has a word that is not one of its own; with such a word, what is given back beside the
+// error is only the classes it names, to be shut.
 func ReadJudges(dir string) (*JudgeSpec, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, "host.yaml"))
 	if os.IsNotExist(err) {
@@ -95,9 +96,29 @@ func ReadJudges(dir string) (*JudgeSpec, error) {
 	d := yaml.NewDecoder(bytes.NewReader(said))
 	d.KnownFields(true)
 	if err := d.Decode(&s); err != nil {
+		// Not a declaration she takes. The classes it names are read loosely all the same and given back with the
+		// error, for whoever loads it to shut them (revisor, the step's code: the open case is then only a file
+		// broken or gone).
+		var loose struct {
+			Classes []string `yaml:"classes"`
+		}
+		if yaml.Unmarshal(said, &loose) == nil && len(loose.Classes) > 0 {
+			return &JudgeSpec{Classes: loose.Classes}, fmt.Errorf("host.yaml: judges: %w", err)
+		}
 		return nil, fmt.Errorf("host.yaml: judges: %w", err)
 	}
 	return &s, nil
+}
+
+// judgeFor: the class her link makes of a call as it stands, and who judges it ("" nobody, or no deed as it stands).
+func (k *Core) judgeFor(name, verb string, f ontolink.Frame) (deed, class, by string) {
+	var ok bool
+	k.hold(func() { deed, class, ok = k.gate.L.Offered(name, verb, f) })
+	if !ok {
+		return "", "", ""
+	}
+	by, _, _ = k.judgeOf(class)
+	return deed, class, by
 }
 
 // Check: what is wrong with a declaration by itself (known: whether her ontology has a class). nina-plugin-check
@@ -298,7 +319,7 @@ func (s *JudgeSpec) thingOf(plugin, as string) (thing string, found bool) {
 // (the plugin's own word for its thing in "device", when one was said). → what the judge said of it, for the call;
 // the frame to go on with (the thing the judge named in it); and end: not nil ends the deed here, text its judge's
 // sentence for her model.
-func (k *Core) judgeStep(ctx context.Context, own *ownRules, from, role, name, verb string, f ontolink.Frame, force string) (j Judged, out ontolink.Frame, end *ontolink.Outcome, text string) {
+func (k *Core) judgeStep(ctx context.Context, own *ownRules, from, role, position, name, verb string, f ontolink.Frame, force string) (j Judged, out ontolink.Frame, end *ontolink.Outcome, text string) {
 	var deed, class string
 	var ok bool
 	k.hold(func() { deed, class, ok = k.gate.L.Offered(name, verb, f) })
@@ -337,9 +358,8 @@ func (k *Core) judgeStep(ctx context.Context, own *ownRules, from, role, name, v
 	case from == FromStanding || from == FromRoutine:
 		asked = "standing"
 	}
-	k.heard.mu.Lock()
-	position := k.heard.at
-	k.heard.mu.Unlock()
+	// position: where whoever asks was heard, read with their role in one look (asksFrom), not here: this deed may
+	// have waited for another of its plugin, and somebody else may have been heard since
 	ask := ontolink.Frame{"deed": deed, "class": class, "asked": asked}
 	for key, v := range map[string]string{"thing": thing, "position": position, "force": force} {
 		if v != "" {

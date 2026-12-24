@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
@@ -611,5 +612,177 @@ func TestReadingADeclaration(t *testing.T) {
 	write(strings.Replace(wardenJudges, "go_on: go_on", "go_on: go_on\n  open: true", 1))
 	if _, err := ReadJudges(dir); err == nil || !strings.Contains(err.Error(), "open") {
 		t.Errorf("a word that is none of its own: %v", err)
+	}
+}
+
+// "Whatever way a deed came in" (revisor, the step's code, fault 1): the step stands on the delegate's way, so a deed
+// of a judged class that comes another way is not done. A package WITHOUT a delegate carries its deeds out by its own
+// rules: its deed of a judged class is declined as not judged, its judge is not asked, and her log says so. Before, it
+// was done with nobody asked. CONTROL: the same package with no judge of its class does it.
+func TestADeedOfAJudgedClassWithoutADelegateIsNotDone(t *testing.T) {
+	load := func(judged bool) (*Core, *wardenHost) {
+		k := noHome(t, true)
+		n, w := &soundNode{}, &wardenHost{}
+		if err := k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read}); err != nil {
+			t.Fatal("the radio without a delegate: ", err)
+		}
+		if judged {
+			if err := loadWarden(t, k, w, wardenJudges); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return k, w
+	}
+	k, w := load(true)
+	st, text := playOn(k, "front")
+	rows := judgedRows(k)
+	if st != "refused" || !strings.Contains(text, "was not put to what judges it") || w.asked() != 0 {
+		t.Errorf("a deed of a judged class, its package without a delegate: %s %q, its judge asked %d times; want refused as not judged, nobody asked", st, text, w.asked())
+	}
+	if len(rows) != 1 || rows[0]["why"] != "not_judged" || rows[0]["judge"] != "warden" || rows[0]["class"] != "music" || rows[0]["went"] != false ||
+		rows[0]["cause"] != "owner: RADIO_PLAY of web_radio" {
+		t.Errorf("her log's rows of it: %v", rows)
+	}
+	var call map[string]any
+	_ = k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == "package-call" {
+			call = nil
+			_ = json.Unmarshal(e.Data, &call)
+		}
+		return nil
+	}, "ontology")
+	if call["status"] != "declined" || call["reason"] != "not_judged" {
+		t.Errorf("the call's own row: %v", call)
+	}
+	// CONTROL: nobody judges its class: it is done
+	k, _ = load(false)
+	if st, text := playOn(k, "front"); st != "done" {
+		t.Errorf("CONTROL: the same package with no judge of its class: %s %q, want done", st, text)
+	}
+}
+
+// The same for a module's tool (judgeDeed): a deed of a class that a package judges is not done by that way, and her
+// log says why. CONTROL: of a class nobody judges it is asked of her director as before.
+func TestAModulesDeedOfAJudgedClassIsNotDone(t *testing.T) {
+	k, _, w := judgedRadio(t)
+	said := dialoguegate.Said{Force: dialoguegate.Request, Quote: "t1|play something"}
+	done, refusal := k.JudgeDeedAs("a-module", "its_play", "begin", "music", said)
+	if done != nil || !strings.Contains(refusal, "was not put to what judges it") || w.asked() != 0 {
+		t.Errorf("a module's deed of a judged class: done %v, %q, its judge asked %d times", done != nil, refusal, w.asked())
+	}
+	var row map[string]any
+	_ = k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == "tool-deed" {
+			row = nil
+			_ = json.Unmarshal(e.Data, &row)
+		}
+		return nil
+	}, "ontology")
+	if row["status"] != "declined" || row["reason"] != "not_judged" || row["judge"] != "warden" || row["class"] != "music" {
+		t.Errorf("her log's row of it: %v", row)
+	}
+	// CONTROL: the same deed where nobody judges music goes to her director, which admits a request in the person's words
+	free := noHome(t, true)
+	if done, refusal := free.JudgeDeedAs("a-module", "its_play", "begin", "music", said); done == nil || refusal != "" {
+		t.Errorf("CONTROL: with no judge of music: done %v, %q; want admitted", done != nil, refusal)
+	} else {
+		done(true)
+	}
+}
+
+// Who asks and from where are ONE look (revisor, the step's code, fault 2). A deed that waits behind another deed of
+// its plugin while somebody else is heard is judged with the role AND the seat of whoever asked it: never one
+// speaker's role at the other's seat, which for a cabin's judge is the owner's word on another's place.
+func TestWhoAsksAndWhereFromAreOneLook(t *testing.T) {
+	k, _, w := judgedRadio(t)
+	k.Cfg.Seats = &Seats{Roles: map[string]string{"first": Owner, "second": Guest}, Screen: "first"}
+	k.pk.mu.Lock()
+	own := k.pk.loaded["web_radio"]
+	k.pk.mu.Unlock()
+	k.HeardFrom("first")
+	own.call.Lock() // another deed of the radio is under way
+	done := make(chan struct{})
+	go func() { playOn(k, "front"); close(done) }()
+	time.Sleep(300 * time.Millisecond) // the deed has looked who asks, and waits for the radio
+	k.HeardFrom("second")              // somebody else speaks meanwhile
+	own.call.Unlock()
+	<-done
+	rows := judgedRows(k)
+	if len(rows) == 0 || w.last() == nil {
+		t.Fatal("the deed was not judged")
+	}
+	role, position := rows[len(rows)-1]["role"], w.last()["position"]
+	if byRole := map[any]any{"owner": "first", "guest": "second"}[role]; byRole != position {
+		t.Errorf("judged with the role %v at the seat %v: one speaker's role at the other's seat", role, position)
+	}
+	if role != "owner" {
+		t.Logf("the test's own: the deed looked only after the second speaker was heard (%v at %v); nothing shown this run", role, position)
+	}
+	// and without Seats, or as a named speaker: the place is still where the turn was heard
+	k.Cfg.Seats = nil
+	if r, p := k.asksFrom(); r != Owner || p != "second" {
+		t.Errorf("without a table of seats: %s at %q, want the owner at second", r, p)
+	}
+	k.Cfg.Seats = &Seats{Roles: map[string]string{"first": Owner, "second": Guest}}
+	if r, p := k.asksFrom(); r != Guest || p != "second" {
+		t.Errorf("with the table: %s at %q, want a guest at second", r, p)
+	}
+	if r := k.asksAs(); r != Guest {
+		t.Errorf("asksAs says %s where asksFrom says a guest", r)
+	}
+}
+
+// The judge's frame is beside its readings ONLY WHILE HER CORE ASKS (revisor: no test had it). After a judging, a
+// readings call of the judging package that is not her core's judging is handed none of it.
+func TestTheJudgesFrameIsGoneAfterTheJudging(t *testing.T) {
+	k, _, w := judgedRadio(t)
+	k.HeardFrom("second")
+	if st, _ := playOn(k, "front"); st != "done" || w.asked() != 1 || w.last()["thing"] != "front_sound" {
+		t.Fatalf("the judged deed: %s, asked %d times, %v", st, w.asked(), w.last())
+	}
+	// her link asks the judging package's verb with nothing beside it, as any later question of it would be
+	k.hold(func() { _, _ = k.gate.L.Person(Owner, "warden", "WARDEN_JUDGE", nil) })
+	if w.asked() != 2 {
+		t.Fatalf("the test's own: the later question read nothing (%d readings)", w.asked())
+	}
+	for _, key := range []string{"thing", "deed", "class", "position", "asked", "force"} {
+		if v, has := w.last()[key]; has {
+			t.Errorf("a readings call after the judging was handed the judged deed's %s (%v): %v", key, v, w.last())
+		}
+	}
+}
+
+// A declaration with a word that is none of its own is not taken, and the classes it names are shut all the same:
+// they are read loosely, and entered as a refused judge's (revisor, the step's code). What stays open is only a file
+// broken or gone.
+func TestADeclarationSheDoesNotTakeShutsItsClasses(t *testing.T) {
+	k := noHome(t, true)
+	n, w := &soundNode{}, &wardenHost{}
+	if err := k.LoadPackage(PluginPackage{Plugin: "web-radio", Pkg: builtPackage(t, "web_radio", webRadioFiles), Read: n.read, Carry: n.carry}); err != nil {
+		t.Fatal(err)
+	}
+	bad := strings.Replace(wardenJudges, "go_on: go_on", "go_on: go_on\n  open: true", 1)
+	if err := loadWarden(t, k, w, bad); err == nil || !strings.Contains(err.Error(), "open") {
+		t.Fatalf("a declaration with a word that is none of its own: %v, want refused for it", err)
+	}
+	if st, text := playOn(k, "front"); st != "refused" || n.made() != 0 || w.asked() != 0 {
+		t.Errorf("a deed of the class it names: %s %q, %d calls; want shut", st, text, n.made())
+	}
+	if rows := judgedRows(k); len(rows) != 1 || rows[0]["why"] != "no_judge" || rows[0]["judge"] != "warden" {
+		t.Errorf("her log's rows: %v", rows)
+	}
+	// what cannot be read at all gives nothing to shut
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "host.yaml"), []byte("judges:\n  classes: {music: yes}\n  open: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := ReadJudges(dir); s != nil || err == nil {
+		t.Errorf("classes that are no list: %v %v, want nothing and an error", s, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "host.yaml"), []byte(bad), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := ReadJudges(dir); s == nil || err == nil || !slices.Equal(s.Classes, []string{"music"}) || s.Verb != "" {
+		t.Errorf("a word that is none of its own: %+v %v, want its classes alone beside the error", s, err)
 	}
 }
