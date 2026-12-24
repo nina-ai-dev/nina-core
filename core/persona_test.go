@@ -28,7 +28,8 @@ func TestThePersonaAlone(t *testing.T) {
 		got = append(got, strings.TrimPrefix(x.Name, "home_"))
 	}
 	sort.Strings(got)
-	if s := strings.Join(got, " "); s != "habits music temperament timers" && s != "escalate habits music temperament timers" {
+	// read: home_read, her core's own tool, added to every composition's (read.go)
+	if s := strings.Join(got, " "); s != "habits music read temperament timers" && s != "escalate habits music read temperament timers" {
 		t.Errorf("her tools: %s", s)
 	}
 	if o := r.k.Call(context.Background(), "home_timers", map[string]any{"intent": "SET", "minutes": 30.0}); o.Status != "done" {

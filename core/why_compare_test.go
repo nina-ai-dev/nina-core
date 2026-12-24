@@ -1,7 +1,12 @@
+//go:build whycompare
+
 package core
 
 // The why-cone's comparison with today's window (why-cone step 2), on the test apartment's real composition, no model.
-//   WHY_COMPARE=trace   WHY_COMPARE_DIR=D ./build.sh test -run TestWhyCompare ./core/   → D/trace.json (rows and rules)
+// A TOOL IN A TEST'S FORM, run by hand when the comparison is made, and no test of the suite: it is built only with
+// the tag whycompare, so it is neither run nor skipped by a plain run (it stood on CI's list of skipped tests as
+// "not run regularly by anybody", which reads as if it proved something).
+//   WHY_COMPARE=trace   WHY_COMPARE_DIR=D ./build.sh test -tags whycompare -run TestWhyCompare ./core/   → D/trace.json (rows and rules)
 //   WHY_COMPARE=compare WHY_COMPARE_DIR=D ...  (D/labels.json, written by hand from the trace first) → D/compare.json
 // The same acts run in both phases; a labelled act is found again by its domain, rule and occurrence.
 

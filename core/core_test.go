@@ -1250,12 +1250,10 @@ type listed struct {
 
 func (l listed) Items(ctx context.Context, id string) ([]string, error) { return l.items(ctx, id) }
 
-// TestTheDirectorSeesEveryCall (NINA_TEST_ROUTE=1, the redesign's step 4): a card's call reaches the card
+// TestTheDirectorSeesEveryCall (the redesign's step 4; Live's setting home.route: director): a card's call reaches the card
 // through the director, its relay in the log (stream tick), none bypassing it.
 func TestTheDirectorSeesEveryCall(t *testing.T) {
-	if os.Getenv("NINA_TEST_ROUTE") == "" {
-		t.Skip("NINA_TEST_ROUTE=1: the intents through the director")
-	}
+	t.Setenv("NINA_TEST_ROUTE", "1") // the rig routes the intents through the director (newRig reads it)
 	r := newRig(t, tasks.All)
 	homeCall(t, r.k, "home_scenes", map[string]any{"intent": "NIGHT"})
 	homeCall(t, r.k, "home_timers", map[string]any{"intent": "SET", "minutes": 5.0})

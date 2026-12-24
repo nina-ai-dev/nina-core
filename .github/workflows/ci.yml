@@ -62,8 +62,14 @@ jobs:
         working-directory: nina-core
         # NINA_PLAN_ONTOLOGY: her planner's real sandbox, which the build step has just built (build.sh): the two
         # tests against it ran nowhere while nobody set it here
-        env: {GOWORK: 'off', METIS_LANG_DIR: '${{ github.workspace }}/perotheia-packages/metis-lang', NINA_PLAN_ONTOLOGY: '${{ github.workspace }}/nina-narratives/ontology'}
+        # NINA_PERSONA_ROOT: her personality alone as a catalog (TestThePersonaAlone): the plugin's domains with the
+        # image it ships, her persona's file and the map of an empty home. Nobody set it, and the test had gone stale.
+        env: {GOWORK: 'off', METIS_LANG_DIR: '${{ github.workspace }}/perotheia-packages/metis-lang', NINA_PLAN_ONTOLOGY: '${{ github.workspace }}/nina-narratives/ontology', NINA_PERSONA_ROOT: '${{ runner.temp }}/persona'}
         run: |
+          mkdir -p "$NINA_PERSONA_ROOT/world"
+          ln -s "$GITHUB_WORKSPACE/nina-personality-plugin/domains" "$NINA_PERSONA_ROOT/domains"
+          cp testdata/catalog/persona.yaml "$NINA_PERSONA_ROOT/"
+          echo '{}' > "$NINA_PERSONA_ROOT/world/home.map.json"
           rc=0; ./build.sh test -json -count=1 ./... > "$RUNNER_TEMP/tests.json" || rc=$?
           python3 ci/skips.py show "$RUNNER_TEMP/tests.json"
           exit $rc

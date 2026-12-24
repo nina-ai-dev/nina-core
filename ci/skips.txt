@@ -3,9 +3,6 @@
 #
 # package-path TestName | why it is skipped in CI | where it does run
 
-github.com/nina-ai-dev/nina-core/core TestThePersonaAlone | NINA_PERSONA_ROOT is not set: it needs a persona plugin's checkout (a bound persona's own image) | by hand, with a persona plugin beside this one; not run regularly by anybody
-github.com/nina-ai-dev/nina-core/core TestTheDirectorSeesEveryCall | NINA_TEST_ROUTE=1 is not set: it routes every intent of the test catalog through her director, some minutes | by hand, before a change of how intents reach her director; not run regularly by anybody
-github.com/nina-ai-dev/nina-core/core TestWhyCompare | WHY_COMPARE and WHY_COMPARE_DIR are not set: it is a tool that records and compares her explanations between two revisions, no check of one | by hand, when her explanations are changed
 github.com/nina-ai-dev/nina-core/explain TestANarrationOnTheModel | NINA_LIVE_API=1 is not set: it calls the model, which needs a key that no CI of ours holds | on the maintainer's machine, by whoever changes her narration, with their own key
 github.com/nina-ai-dev/nina-core/personas TestTheAssembledBundles | PERSONA_BUNDLES is not set: it needs the assembled persona bundles (faces, voices), which are release files and not in a repository | where the bundles are assembled, before a release of the personas
 github.com/nina-ai-dev/nina-core/rigenv TestARigWithoutItsMachine | it is the inner half of TestUnderCIARigWithoutMetiscFails, which starts it in a process of its own; called directly it has nothing to do | in this same run, by TestUnderCIARigWithoutMetiscFails
