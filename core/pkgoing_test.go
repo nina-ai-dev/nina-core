@@ -2,9 +2,12 @@ package core
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -216,5 +219,117 @@ func TestWhatAPersonHadDoneIsKeptOverARestartWithNoHome(t *testing.T) {
 	defer stop()
 	if got := k.gate.L.DoneDeeds(); !reflect.DeepEqual(got, before) {
 		t.Errorf("after her restart: %+v, want %+v", got, before)
+	}
+}
+
+// Two packages of one class, two sources of music. Her director holds music going once, whoever makes it go on: it
+// hears a begin when the first begins and an end when the last ends; and when her own deed ends one while the other
+// still plays, it hears at once that music still goes on.
+func TestTwoPackagesOfOneClass(t *testing.T) {
+	k := noHome(t, true)
+	a := &radioNode{reads: "sounding", say: says("confirmed", "Radio Paradise")}
+	radio(t, k, a)
+	pod := map[string]string{} // the same package under another name: a second source of music
+	for f, body := range webRadioFiles {
+		pod[strings.ReplaceAll(f, "radio", "pod")] = strings.ReplaceAll(strings.ReplaceAll(body, "radio", "pod"), "RADIO", "POD")
+	}
+	b := &radioNode{reads: "sounding", say: says("confirmed", "a podcast")}
+	if err := k.LoadPackage(PluginPackage{Plugin: "web-pod", Pkg: builtPackage(t, "web_pod", pod), Read: b.read, Carry: b.carry}); err != nil {
+		t.Fatal(err)
+	}
+	rows := func() (out []string) { // her log's rows of what a state said: who, going or not, and whether she was told
+		_ = k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			var d struct {
+				Plugin string
+				Going  bool
+				Told   []string
+				Still  string
+			}
+			if e.Kind == "package-going" && json.Unmarshal(e.Data, &d) == nil {
+				out = append(out, strings.TrimSpace(fmt.Sprintf("%s %v %s %s", d.Plugin, d.Going, strings.Join(d.Told, ","), d.Still)))
+			}
+			return nil
+		}, "ontology")
+		return out
+	}
+	is := func(want int, last, what string) {
+		t.Helper()
+		var got []string
+		for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if got = rows(); len(got) > 0 && got[len(got)-1] == last && goingNow(t, k, "music") == want {
+				break
+			}
+		}
+		time.Sleep(60 * time.Millisecond)
+		if got = rows(); len(got) == 0 || got[len(got)-1] != last || goingNow(t, k, "music") != want {
+			t.Fatalf("%s: her director holds music going %d times, want %d; her log's rows %q, want the last %q", what, goingNow(t, k, "music"), want, got, last)
+		}
+	}
+	state := func(plugin string, on bool) {
+		t.Helper()
+		if err := k.PackageGoing(plugin, "music", on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state("web-radio", true)
+	is(1, "web_radio true noted(begin,music)", "the radio begins")
+	state("web-pod", true)
+	is(1, "web_pod true  web_radio", "the podcast begins while the radio plays: she holds music going already")
+	state("web-radio", false)
+	is(1, "web_radio false  web_pod", "the radio ends, the podcast still plays: no end is told")
+	state("web-pod", false)
+	is(0, "web_pod false noted(end,music)", "the last ends")
+
+	// her own deed ends one while the other still plays
+	state("web-radio", true)
+	is(1, "web_radio true noted(begin,music)", "the radio again")
+	state("web-pod", true)
+	is(1, "web_pod true  web_radio", "and the podcast")
+	if st, text := askRadio(k, "RADIO_STOP"); st != "done" {
+		t.Fatal(st, text)
+	}
+	is(1, "web_pod true noted(begin,music)", "her stop of the radio: music still goes on, by the podcast")
+	state("web-radio", false) // the radio's state says what her deed did: nothing new
+	state("web-pod", false)
+	is(0, "web_pod false noted(end,music)", "the podcast ends")
+
+	// one is taken away while the other plays
+	state("web-radio", true)
+	is(1, "web_radio true noted(begin,music)", "the radio once more")
+	state("web-pod", true)
+	is(1, "web_pod true  web_radio", "both again")
+	if err := k.UnloadPackage("web-pod"); err != nil {
+		t.Fatal(err)
+	}
+	is(1, "web_pod false  web_radio", "the podcast's package taken away: the radio still plays")
+	// two states said at the same moment: she is told once, whichever was first
+	state("web-radio", false)
+	is(0, "web_radio false noted(end,music)", "the radio ends, alone")
+	if err := k.LoadPackage(PluginPackage{Plugin: "web-pod", Pkg: builtPackage(t, "web_pod", pod), Read: b.read, Carry: b.carry}); err != nil {
+		t.Fatal(err)
+	}
+	// Each is held between its word and her telling until the other has come as far, or 150 ms are over: with one lock
+	// from the word to the telling the second cannot come, and she is told once; without it each sees the other going
+	// and neither is told (seen in this test's first form, by chance).
+	var here atomic.Int32
+	atWord = func() {
+		here.Add(1)
+		for end := time.Now().Add(150 * time.Millisecond); here.Load() < 2 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		}
+	}
+	before := len(rows())
+	state("web-radio", true)
+	state("web-pod", true)
+	for end := time.Now().Add(3 * time.Second); len(rows()) < before+2 && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	}
+	atWord = nil
+	told := 0
+	for _, r := range rows()[before:] {
+		if strings.Contains(r, "noted(begin,music)") {
+			told++
+		}
+	}
+	if got := rows()[before:]; len(got) != 2 || told != 1 || goingNow(t, k, "music") != 1 {
+		t.Errorf("two begins at once: rows %q, told %d times, her director holds it %d times", got, told, goingNow(t, k, "music"))
 	}
 }

@@ -22,6 +22,13 @@ import (
 // going once however often it hears the begin, and drops an end of what does not go on: seen by trying, 24 December.
 // This does not lean on that.)
 //
+// Two packages of one class (a second source of music): her director holds a class going once, whoever makes it go
+// on. So what a package's state says is told only where it changes that for the class as a whole: a begin when no
+// other package of the class goes on, an end when none does (still). And her own deed that ends one package's is
+// noted by her link as the class's end: if another's still goes on, she is told so again at once (notedBy). One lock
+// (packages.whole) is held from a package's word to her telling, or two states said at once would each see the other
+// going and neither be told.
+//
 // Her director starts empty at each start of hers in the car, and held with it. Where her director keeps what it
 // held over a restart (Cfg.RulesKeep), held would have to be kept with it: no host has both today.
 
@@ -94,6 +101,10 @@ func (k *Core) PackageGoing(plugin, class string, going bool) error {
 	return nil
 }
 
+// atWord: a test's stop between a package's word on a class and her telling (nil outside a test): it holds the first
+// of two packages there until the second has come as far, which only a missing lock lets it do.
+var atWord func()
+
 // toldGoing tells her director each class whose state differs from what it holds, with own.call held.
 func (k *Core) toldGoing(own *ownRules, name string) {
 	own.mu.Lock()
@@ -108,6 +119,7 @@ func (k *Core) toldGoing(own *ownRules, name string) {
 	own.mu.Unlock()
 	sort.Strings(differ)
 	for _, class := range differ {
+		k.pk.whole.Lock()
 		own.mu.Lock()
 		going := own.seen[class]
 		if own.held == nil {
@@ -115,12 +127,18 @@ func (k *Core) toldGoing(own *ownRules, name string) {
 		}
 		own.held[class] = going
 		own.mu.Unlock()
+		if atWord != nil {
+			atWord()
+		}
 		k.tellGoing(name, class, going, "its state")
+		k.pk.whole.Unlock()
 	}
 }
 
 // endedWith: the package is taken away: what her director held going of it is over.
 func (k *Core) endedWith(own *ownRules, name string) {
+	k.pk.whole.Lock()
+	defer k.pk.whole.Unlock()
 	own.mu.Lock()
 	own.gone = true
 	var ended []string
@@ -137,7 +155,57 @@ func (k *Core) endedWith(own *ownRules, name string) {
 	}
 }
 
+// still: another loaded package with a delegate whose class her director holds going ("" none).
+func (k *Core) still(but, class string) string {
+	k.pk.mu.Lock()
+	others := map[string]*ownRules{}
+	for n, o := range k.pk.loaded {
+		if n != but && o.carry != nil {
+			others[n] = o
+		}
+	}
+	k.pk.mu.Unlock()
+	names := make([]string, 0, len(others))
+	for n := range others {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		o := others[n]
+		o.mu.Lock()
+		on := o.held[class] && !o.gone
+		o.mu.Unlock()
+		if on {
+			return n
+		}
+	}
+	return ""
+}
+
+// notedBy: her link noted her own deed on a package (ownRules.noted). When it was the end of its class and another
+// package's of that class still goes on, her director, which holds a class going once, hears that it does.
+func (k *Core) notedBy(own *ownRules, name string, t ontolink.Ticket, atOnce bool) {
+	k.pk.whole.Lock()
+	defer k.pk.whole.Unlock()
+	own.noted(t, atOnce)
+	if t.Read || t.Deed != "end" || t.Class == "" {
+		return
+	}
+	if other := k.still(name, t.Class); other != "" {
+		k.tell(other, t.Class, true, "it still goes on after "+name+"'s was ended")
+	}
+}
+
+// tellGoing: what a package's state says of a class, told where it changes that for the class as a whole.
 func (k *Core) tellGoing(name, class string, going bool, cause string) {
+	if other := k.still(name, class); other != "" { // the class goes on by another's: her director holds it, and keeps it
+		k.packageLog("going", map[string]any{"plugin": name, "class": class, "going": going, "cause": cause, "told": []string{}, "still": other})
+		return
+	}
+	k.tell(name, class, going, cause)
+}
+
+func (k *Core) tell(name, class string, going bool, cause string) {
 	deed := "end"
 	if going {
 		deed = "begin"

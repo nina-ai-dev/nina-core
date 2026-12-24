@@ -165,7 +165,7 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 	case "sent":
 		k.settleLater(own, name, verb, t, c.Later)
 	case "confirmed":
-		own.noted(t, true)
+		k.notedBy(own, name, t, true)
 	}
 	return deed(c.Status, ""), c.Text, nil
 }
@@ -190,7 +190,7 @@ func (k *Core) settleLater(own *ownRules, name, verb string, t ontolink.Ticket, 
 		switch {
 		case known && c.Status == "confirmed":
 			k.hold(func() { err = k.gate.L.Confirmed(t) })
-			own.noted(t, false)
+			k.notedBy(own, name, t, false)
 		case known && c.Status == "failed":
 			k.hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: "failed"}) })
 		default:

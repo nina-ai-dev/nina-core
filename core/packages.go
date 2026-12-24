@@ -69,7 +69,10 @@ func (o *ownRules) report(string) ontolink.Frame {
 }
 
 type packages struct {
-	mu     sync.Mutex
+	mu sync.Mutex
+	// whole: held while one package's word on a class (its state's, her own deed's end, its being taken away) is set
+	// against the others' and her director told: of a class two packages keep, she is told once (pkgoing.go)
+	whole  sync.Mutex
 	loaded map[string]*ownRules
 	cards  map[string]metishome.Tool // each card made once: kept when it is turned off, and offered only while on (PackageOn)
 	order  []string
