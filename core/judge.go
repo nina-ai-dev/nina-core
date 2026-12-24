@@ -535,6 +535,13 @@ func (o *ownRules) judged() ([]string, ontolink.Frame) {
 var judgeReasons = map[string]bool{"judged": true, "no_judge": true, "judge_silent": true, "no_thing": true, "judge_role": true, "not_judged": true}
 
 // judgeWords: her words for a deed its judge ended, by the reason; said: the judging package's own sentence.
+// notTheirFault: what she is told to say when a deed is not done because its judge is missing or silent. The person
+// asked for nothing wrong and can do nothing about it: the fault is the system's, and asking again or another way
+// does not help (ivx-controller, s-9421bfa0: one judging package that cannot be read stops every deed of every
+// plugin, and a person must hear that it is the car's fault and not theirs).
+const notTheirFault = "Tell them it cannot be done at the moment, that this is a fault here and nothing they asked wrongly, " +
+	"and that asking again will not help until it is put right. Do not try another way."
+
 func judgeWords(name, what, reason, said string) (string, bool) {
 	switch reason {
 	case "judged":
@@ -543,9 +550,9 @@ func judgeWords(name, what, reason, said string) (string, bool) {
 		}
 		return fmt.Sprintf("Not done: to %s was not let through by what judges it. Say so; do not try another way.", what), true
 	case "no_judge":
-		return fmt.Sprintf("Not done: what judges a deed like this (to %s) is not loaded, so %s is not asked. Say so; do not try another way.", what, name), true
+		return fmt.Sprintf("Not done: what judges a deed like this (to %s) is not there, so %s is not asked. %s", what, name, notTheirFault), true
 	case "judge_silent":
-		return fmt.Sprintf("Not done: what judges a deed like this (to %s) did not answer, so %s is not asked. Say so; do not try another way.", what, name), true
+		return fmt.Sprintf("Not done: what judges a deed like this (to %s) did not answer, so %s is not asked. %s", what, name, notTheirFault), true
 	case "no_thing":
 		return fmt.Sprintf("Not done: the thing of %s that was named is not one that its judge knows. Say so; do not try another.", name), true
 	case "judge_role":

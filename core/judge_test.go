@@ -368,6 +368,9 @@ func TestAJudgeThatIsNotThereShutsItsClasses(t *testing.T) {
 		if st != "refused" || n.made() != 0 {
 			t.Fatalf("%s: %s %q, %d calls: the deed went on", name, st, text, n.made())
 		}
+		if !strings.Contains(text, "a fault here and nothing they asked wrongly") { // a missing or silent judge is not the person's fault
+			t.Errorf("%s: her words do not say whose fault it is: %q", name, text)
+		}
 		if rows := judgedRows(k); len(rows) == 0 || rows[len(rows)-1]["why"] != why || rows[len(rows)-1]["went"] != false {
 			t.Errorf("%s: her log says %v, want %s", name, rows, why)
 		}
@@ -1050,8 +1053,8 @@ func TestAClassHerCompositionSaysIsJudgedIsShutWhileNothingJudgesIt(t *testing.T
 		if st != "refused" || n.made() != made {
 			t.Fatalf("%s %q, %d calls: THE CLASS IS OPEN", st, text, n.made())
 		}
-		if !strings.Contains(text, "is not loaded") {
-			t.Errorf("her words: %q", text)
+		if !strings.Contains(text, "is not there") || !strings.Contains(text, "a fault here and nothing they asked wrongly") {
+			t.Errorf("her words do not say whose fault it is: %q", text)
 		}
 		rows := judgedRows(k)
 		if len(rows) != before+1 {
