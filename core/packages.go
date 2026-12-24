@@ -529,7 +529,8 @@ func askCause(role, verb, plugin string) string {
 }
 
 // packageWords: what became of a package's call, for whoever made it: its status and her words. said: a delegate's
-// words for what became of it; of a doubted deed that is asked, the question.
+// words for what became of it; of a doubted deed that is asked, the question; of a deed its own rules refused, the
+// refusing rule's sentence (carry.go itsRules).
 func packageWords(name, verb string, o ontolink.Outcome, said string, err error) (status, text string) {
 	what := strings.ToLower(verb)
 	if o.Deed != "" {
@@ -555,6 +556,8 @@ func packageWords(name, verb string, o ontolink.Outcome, said string, err error)
 	case o.Status == "declined" && judgeReasons[o.Reason]:
 		words, _ := judgeWords(name, what, o.Reason, said)
 		return "refused", words
+	case o.Status == "declined" && o.Reason == "refused" && said != "": // its own rule's sentence, written for a person
+		return "refused", fmt.Sprintf("Not done: %s Say so; do not try another way.", said)
 	case o.Status == "declined" && o.Reason == "refused":
 		return "refused", fmt.Sprintf("Not done: %s's own rules did not take it now (to %s: not ready, or not in a state for it). Say so; do not try another way.", name, what)
 	case o.Status == "declined":

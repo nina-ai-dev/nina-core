@@ -196,13 +196,24 @@ func TestAPackagesDeedIsWhatItsDelegateSays(t *testing.T) {
 	}
 }
 
-// Its own rules decide before the call, on a reading taken now: nothing is called when they refuse.
+// Its own rules decide before the call, on a reading taken now: nothing is called when they refuse. And WHY they
+// refused reaches whoever asked in the plugin's own words: the sentence of the rule of its that refused (stop_none:
+// "The radio is not playing."), which it wrote for a person; not the general "its own rules did not take it now".
 func TestAPackagesRulesDecideBeforeTheCall(t *testing.T) {
 	k := noHome(t, true)
 	n := &radioNode{reads: "quiet", say: says("confirmed", "")}
 	radio(t, k, n)
-	if st, _ := askRadio(k, "RADIO_STOP"); st != "refused" || n.made() != "" {
+	st, text := askRadio(k, "RADIO_STOP")
+	if st != "refused" || n.made() != "" {
 		t.Fatalf("stop, quiet: %s, calls %q", st, n.made())
+	}
+	if text != "Not done: The radio is not playing. Say so; do not try another way." {
+		t.Errorf("her words for what its own rule refused: %q", text)
+	}
+	// no rule of its concluded anything (a reading it has no rule for): the general sentence, as before
+	n.reads = ""
+	if st, text := askRadio(k, "RADIO_STOP"); st != "refused" || n.made() != "" || !strings.Contains(text, "own rules did not take it now") {
+		t.Errorf("stop with no reading: %s %q, calls %q", st, text, n.made())
 	}
 	n.reads = "sounding"
 	if st, _ := askRadio(k, "RADIO_STOP"); st != "done" || n.made() != "RADIO_STOP Radio Paradise" {

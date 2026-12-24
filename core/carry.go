@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
@@ -185,14 +186,15 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 	if t.Read {
 		cmd = own.p.Bridge.Own[verb].Cmd
 	}
-	ok, err := k.itsRules(own, name, verb, cmd, f)
+	ok, why, err := k.itsRules(own, name, verb, cmd, f)
 	if err != nil {
 		settle("failed")
 		return deed("failed", "its_rules"), "", err
 	}
 	if !ok {
 		settle("declined")
-		return deed("declined", "refused"), "", nil
+		k.packageLog("its-rules", map[string]any{"plugin": name, "verb": verb, "went": false, "why": why})
+		return deed("declined", "refused"), why, nil // why: the plugin's own sentence, for the person (packageWords)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), CarryWait)
 	defer cancel()
@@ -265,8 +267,12 @@ func callDelegate(ctx context.Context, d Delegate, verb string, f ontolink.Frame
 	return d(ctx, verb, f)
 }
 
-// itsRules: the plugin's own rules asked about one command, on readings taken now. → whether they let it through.
-func (k *Core) itsRules(own *ownRules, name, verb, cmd string, f ontolink.Frame) (ok bool, err error) {
+// itsRules: the plugin's own rules asked about one command, on readings taken now. → whether they let it through,
+// and when they refused it, WHY in the plugin's own words: the sentence (its %% line) of the rule of its that
+// concluded refused(cmd) in this beat ("" when none did, or the rule has none). The plugin wrote that sentence for a
+// person ("That zone is as warm as it can be set."); before, it was dropped here and she could only say that its
+// rules "did not take it now" (claudia, 24 December 2026: a zone the car keeps answered "not ready right now").
+func (k *Core) itsRules(own *ownRules, name, verb, cmd string, f ontolink.Frame) (ok bool, why string, err error) {
 	in := append([]string{"cmd(" + cmd + ")"}, own.p.Readings(verb, f)...) // the readings outside the hold: a call of its plugin
 	k.hold(func() {
 		k.pk.mu.Lock()
@@ -276,14 +282,23 @@ func (k *Core) itsRules(own *ownRules, name, verb, cmd string, f ontolink.Frame)
 			err = fmt.Errorf("%s was turned off", name)
 			return
 		}
-		var st map[string]int
-		if _, st, err = own.p.M.Beat(in...); err != nil {
+		fired, st, e := own.p.M.BeatEvents(in...)
+		if err = e; err != nil {
 			return
 		}
 		ok = st["done("+cmd+")"] > 0
+		if !ok {
+			for _, ev := range fired {
+				for _, c := range ev.Produce {
+					if c.Atom == "refused("+cmd+")" {
+						why = strings.TrimSpace(own.p.M.P.Doc(ev.Index).Line)
+					}
+				}
+			}
+		}
 		_, err = own.p.M.Take(append(in, "done("+cmd+")", "refused("+cmd+")")...)
 	})
-	return ok, err
+	return ok, why, err
 }
 
 // benchHeld: a test build's hold (Config.HoldClasses): a request for a deed of one of its classes that came with the
