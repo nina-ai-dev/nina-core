@@ -302,6 +302,31 @@ func TestDoNotDisturbByTheSwitchThePhoneAndTheTimeOfDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	quiet(false, "all ended")
+	// her panel's action, as her settings card sends it: the switch, by the card unless it names the phone
+	if done, err := r.k.Action("dnd", "on"); !done || err != nil {
+		t.Fatal(done, err)
+	}
+	quiet(true, "the card's switch")
+	if v := r.k.dndView(); v["on"] != true || v["why"] != "settings" {
+		t.Fatalf("after the card's on: %v", v)
+	}
+	if done, err := r.k.Action("dnd", " off "); !done || err != nil {
+		t.Fatal(done, err)
+	}
+	quiet(false, "the card's switch off")
+	if done, err := r.k.Action("dnd", "on phone"); !done || err != nil {
+		t.Fatal(done, err)
+	}
+	if v := r.k.dndView(); v["on"] != false || v["phone"] != true {
+		t.Fatalf("after the phone's on: %v", v)
+	}
+	if done, err := r.k.Action("dnd", "off phone"); !done || err != nil {
+		t.Fatal(done, err)
+	}
+	quiet(false, "the phone's off")
+	if done, err := r.k.Action("dnd", "later"); !done || err == nil {
+		t.Fatalf("a word that is neither on nor off: %v %v", done, err)
+	}
 	if _, err := r.k.Action("dnd_spans", `[{"from":"25:00","to":"07:00"}]`); err == nil {
 		t.Fatal("a time that is none was taken")
 	}

@@ -167,6 +167,18 @@ func (k *Core) Action(action, arg string) (bool, error) {
 		k.settingsNow()
 		return true, err
 	}
+	if action == "dnd" { // do-not-disturb from her settings card or the person's phone (quiet.go): "on" or "off",
+		// optionally "on phone" (where it was set; the card's by default). With her settings' times of day: dnd.go.
+		// (Here since 2026-12-24, from nina-live's application: a car's settings page asks it of the same code.)
+		v, ref, _ := strings.Cut(strings.TrimSpace(arg), " ")
+		if v != "on" && v != "off" {
+			return true, fmt.Errorf("dnd: on or off, not %q", arg)
+		}
+		if ref == "" {
+			ref = "settings"
+		}
+		return true, k.DNDFrom(v == "on", ref)
+	}
 	switch action { // her WhatsApp's device: done, not kept as a setting
 	case "whatsapp_link", "whatsapp_unlink", "whatsapp_refresh":
 		k.mu.Lock()
