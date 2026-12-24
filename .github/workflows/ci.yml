@@ -60,5 +60,14 @@ jobs:
         run: ./build.sh vet ./...
       - name: test
         working-directory: nina-core
-        env: {GOWORK: 'off', METIS_LANG_DIR: '${{ github.workspace }}/perotheia-packages/metis-lang'}
-        run: ./build.sh test -count=1 ./...
+        # NINA_PLAN_ONTOLOGY: her planner's real sandbox, which the build step has just built (build.sh): the two
+        # tests against it ran nowhere while nobody set it here
+        env: {GOWORK: 'off', METIS_LANG_DIR: '${{ github.workspace }}/perotheia-packages/metis-lang', NINA_PLAN_ONTOLOGY: '${{ github.workspace }}/nina-narratives/ontology'}
+        run: |
+          rc=0; ./build.sh test -json -count=1 ./... > "$RUNNER_TEMP/tests.json" || rc=$?
+          python3 ci/skips.py show "$RUNNER_TEMP/tests.json"
+          exit $rc
+      - name: a test that is skipped is named (the count of passed, every skip against ci/skips.txt)
+        if: success() || failure()
+        working-directory: nina-core
+        run: python3 ci/skips.py check ci/skips.txt "$RUNNER_TEMP/tests.json"
