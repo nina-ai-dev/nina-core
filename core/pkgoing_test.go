@@ -125,3 +125,16 @@ func TestOnlyOfAClassThePackageKeeps(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Her director's own table says what is a class of hers; with no director nothing is.
+func TestAKnownClassIsHerDirectors(t *testing.T) {
+	k := noHome(t, true)
+	for class, want := range map[string]bool{"music": true, "weather": true, "feed": true, "climate": true, "wether": false, "": false, "begin": false, "Music": false} {
+		if got := k.KnownClass(class); got != want {
+			t.Errorf("%q: %v, want %v", class, got, want)
+		}
+	}
+	if (&Core{}).KnownClass("music") {
+		t.Error("with no director music is a class")
+	}
+}
