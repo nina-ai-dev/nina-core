@@ -30,13 +30,15 @@ func (k *Core) carSource() string {
 }
 
 // carAtoms: with a held question, what her rules are told of the car and asked: how may it be put now. Nothing
-// outside a car.
+// outside a car. Each call is one look at the car's state.
 func (k *Core) carAtoms() []string {
 	if k.Cfg.Car == nil {
 		return nil
 	}
-	return []string{"car(" + k.carNow() + ")", "question_due"}
+	return carAtomsOf(k.carNow())
 }
+
+func carAtomsOf(car string) []string { return []string{"car(" + car + ")", "question_due"} }
 
 // putAs keeps what her rules said of the manner: a card goes on her screens only on their ask_shown. Said to be
 // spoken, or nothing said (her composition has no such rule, or the car's state was not taken): no card.
@@ -60,13 +62,16 @@ func (k *Core) CarChanged() {
 	if k.Cfg.Car == nil {
 		return
 	}
-	out, err := k.tellSecurity(k.carAtoms()...)
+	// ONE LOOK: the state her rules are told is the state her log says. Its source is live (a vehicle service asked
+	// at the moment of need): a second look may read another state than the one that was judged.
+	car := k.carNow()
+	out, err := k.tellSecurity(carAtomsOf(car)...)
 	if err != nil {
 		out = nil
 	}
 	k.putAs(out)
 	if k.Log != nil {
-		k.Log.Append(k.Cfg.Now(), "confirm", "car", "", "", map[string]any{"car": k.carNow(), "source": k.carSource(), "concluded": out, "error": errText(err)}, 1)
+		k.Log.Append(k.Cfg.Now(), "confirm", "car", "", "", map[string]any{"car": car, "source": k.carSource(), "concluded": out, "error": errText(err)}, 1)
 	}
 	k.publishConfirms()
 }

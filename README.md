@@ -40,6 +40,15 @@ Then:
 
 CI (`.github/workflows/ci.yml`) checks the same repositories out and runs those three steps.
 
+## One look
+
+What is judged and what is logged come from one value. Whatever her rules are told of a live source (the car's state,
+who asks and from where, a reading) is read once, into a variable, and that variable is what is judged, what is acted
+on and what her log says: a second look at the source may read something else, and then her log explains a decision
+that was not the one taken. This fault was found three times in one day (the judging step's role and seat; a reading
+at need; `CarChanged`), each time where a constant in a test had hidden it: test it with a source that answers
+differently at each look.
+
 ## History
 
 nina-core was lifted from nina-live with its history: the commits that touched these packages, on 2026-12-22.

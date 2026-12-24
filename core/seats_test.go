@@ -267,6 +267,42 @@ func TestWhereSheTellsPeopleApartAYesCountsOnlyFromWhoMayGiveIt(t *testing.T) {
 	}
 }
 
+// THE CAR'S STATE IS LOOKED AT ONCE WHEN IT CHANGED: what her rules are told and what her log says are one value. Its
+// source is live: here it says another state at each look, as a car that drives off between two looks does.
+func TestTheCarsStateIsLookedAtOnceForHerRulesAndHerLog(t *testing.T) {
+	rigRoot = carCatalog(t)
+	defer func() { rigRoot = "" }()
+	r := newRig(t, tasks.Mechanisms{})
+	answering(t, r)
+	r.k.Cfg.Seats = &Seats{Roles: map[string]string{"place_one": Owner}, Screen: "place_one"}
+	looks := 0
+	states := []string{CarParked, CarDriving}
+	r.k.Cfg.Car = func() string { looks++; return states[(looks-1)%2] }
+	r.k.Cfg.CarSource = "fixture"
+	for i, want := range []string{CarParked, CarDriving, CarParked} {
+		looks = i // the next look reads states[i%2]
+		r.k.CarChanged()
+		if looks != i+1 {
+			t.Fatalf("change %d: %d looks at the car's state, want one", i, looks-i)
+		}
+		var row map[string]any
+		_ = r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "car" {
+				row = nil
+				_ = json.Unmarshal(e.Data, &row)
+			}
+			return nil
+		}, "confirm")
+		shown := false
+		for _, c := range row["concluded"].([]any) {
+			shown = shown || c == "ask_shown"
+		}
+		if row["car"] != want || shown != (want == CarParked) {
+			t.Fatalf("change %d: her log says the car is %v and her rules concluded %v; want %s, a card only while it stands", i, row["car"], row["concluded"], want)
+		}
+	}
+}
+
 // IN A CAR, HOW A QUESTION IS PUT FOLLOWS THE CAR'S STATE (ruling R2): a held question is on her screens while the
 // car stands, parked or started; on the road, and where the car's state is not known or its source says a word of its
 // own, it is not, and comes back when the car stands again. It stays open all the while and takes the same answers
