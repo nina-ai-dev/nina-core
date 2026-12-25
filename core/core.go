@@ -168,6 +168,9 @@ type Config struct {
 	// SentWait: how long she waits for what became of a deed that its plugin only took (sent) before she answers
 	// whoever asked (carry.go, soon). 0: not at all, as it was: the answer is "asked for", and the end is told later.
 	SentWait time.Duration
+	// Unsaid, UnsaidGone: her host is told each note her voice did not say, in words for the person, and when one is
+	// taken back by its key (unsaid.go): a car hands them to its notices. nil: her log and her panel have them, as before.
+	Unsaid, UnsaidGone func(UnsaidNote)
 	// Publish puts Nina's persona where the dashboard sees it (Home Assistant's sensor.nina_persona); nil: nowhere
 	Publish       func(state string, attrs map[string]any)
 	ChoiceHooks   *metishome.ChoiceHooks
@@ -280,6 +283,7 @@ type Core struct {
 	// what her voice did not say, in words for the person (unsaid.go)
 	unsaidMu   sync.Mutex
 	unsaidKept []UnsaidNote
+	unsaidN    int // how many were noted: an unkeyed note's id, when there is no log to number it
 	Agenda     *agenda.Host
 	Music      *music.Host
 	Glow       *glow.Host // her own glow host (nil: none, or a plugin's)
@@ -400,7 +404,8 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			}
 			c.Log.Append(c.Now(), "view", l.Source, l.Domain+l.Key, "", d, 1)
 		},
-		Unsaid: func(l view.Line, why string) { k.noteUnsaid(l, why) }}
+		Unsaid:    func(l view.Line, why string) { k.noteUnsaid(l, why) },
+		Withdrawn: func(key string) { k.unsaidGone(key) }}
 	k.Taste = &taste.World{Now: c.Now} // its world is filled in once the world is open
 	var hosts map[string]metishome.HostSpec
 	if (c.Timers || c.Composed) && has("timers") {

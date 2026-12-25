@@ -93,6 +93,9 @@ type Port struct {
 	// Unsaid: a note with words for the person that her voice did not say, and why (NoVoice, Unreached); once for a
 	// note. nil: nobody is told.
 	Unsaid func(l Line, why string)
+	// Withdrawn: a key was taken back (Withdraw), whatever became of its note before (nil: nobody is told): whoever
+	// keeps or shows an unsaid note under that key takes it back too.
+	Withdrawn func(key string)
 	// Within: see the constant. After: how a wait is kept (nil: time.AfterFunc; a test's clock), its stop returned.
 	Within time.Duration
 	After  func(d time.Duration, f func()) (stop func())
@@ -243,6 +246,9 @@ func (p *Port) Withdraw(key string) {
 		}
 	}
 	p.mu.Unlock()
+	if p.Withdrawn != nil {
+		p.Withdrawn(key)
+	}
 	if p.Voice == nil {
 		return
 	}
