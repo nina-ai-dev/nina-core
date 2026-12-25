@@ -432,7 +432,7 @@ func (k *Core) settle(a *asking, choice, became, why string) string {
 		k.View.SayKey("security", "important", doneKey(a.ID), fmt.Sprintf("The person said yes, and it is asked for (call "+
 			"nothing for it, not again): you were to %s. %s", h.What, string(pending)),
 			fmt.Sprintf("On your yes I have asked for it, and it is not yet seen to have happened: I was to %s.", h.What))
-		return fmt.Sprintf("The yes was taken, and it is asked for, not yet seen to have happened: %s. Do not say that it is done.", h.What)
+		return fmt.Sprintf("The yes was taken, and it is asked for, not yet seen to have happened: %s. %s", h.What, onlyAsked)
 	}
 	if err != nil {
 		k.View.Say("security", "important", fmt.Sprintf("The person said yes to %s, but it did not go: %v. Tell them in a sentence.", h.What, err),

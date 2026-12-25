@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // carryRows: how many rows of this kind her log has (stream ontology).
@@ -99,5 +101,55 @@ func TestWhatBecameOfASentDeedWithinHerWaitIsHerAnswer(t *testing.T) {
 				t.Errorf("her log has %d rows carry-soon for an end that was not her answer", soon)
 			}
 		})
+	}
+}
+
+// A DEED THAT IS ONLY ASKED FOR IS WORDED BY WHAT TO SAY, BEFORE WHAT NOT TO (onlyAsked): told only "Do not say that
+// it is done", her model said it as done in 3 of 4. The same sentence at both places such a deed is answered: a
+// plugin's deed (packageWords), and a held deed released by the person's yes (confirm.go, settle). CONTROL: a deed
+// that is done, failed, or not known has no such sentence.
+func TestADeedOnlyAskedForSaysWhatToSay(t *testing.T) {
+	const say, not = "Tell the person that you have asked for it.", "Do not say that it is done."
+	asked := func(where, text string) {
+		t.Helper()
+		if a, b := strings.Index(text, say), strings.Index(text, not); a < 0 || b < a {
+			t.Errorf("%s: %q; want %q, and before %q", where, text, say, not)
+		}
+	}
+	o := ontolink.Outcome{Status: "sent", Deed: "raise", Class: "temperature"}
+	st, text := packageWords("hvac", "HVAC_WARMER", o, "the plugin's own words", nil)
+	if st != "sent" || !strings.HasPrefix(text, "Asked for, not yet seen to have happened: raise temperature (hvac). ") || !strings.HasSuffix(text, " the plugin's own words") {
+		t.Errorf("a plugin's deed only asked for: %s %q", st, text)
+	}
+	asked("a plugin's deed", text)
+	for _, c := range []ontolink.Outcome{{Status: "confirmed"}, {Status: "failed"}, {Status: "sent", Reason: "unknown"}} {
+		for _, said := range []string{"", "words"} { // with the plugin's own words and without: each its own sentence
+			if _, text := packageWords("hvac", "HVAC_WARMER", c, said, nil); strings.Contains(text, "asked for it") || strings.Contains(text, not) {
+				t.Errorf("CONTROL: %s %s %q: %q", c.Status, c.Reason, said, text)
+			}
+		}
+	}
+
+	// a held deed, released by the person's yes, and then only asked for
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	hold := func(id string, answer func(string) (string, error)) {
+		t.Helper()
+		h := Held{ID: id, Demander: "plugin", Plugin: "chat", Tool: "chat_send", Deed: "tell", Class: "person", What: "send a note to Ana", Answer: answer}
+		if got := r.k.HoldForConfirmation(h); got != "asked" {
+			t.Fatalf("held: %s", got)
+		}
+	}
+	hold("a-1", func(string) (string, error) { return "", Pending("handed to the phone") })
+	answered, became := r.k.ConfirmSays(ViaDirect, "Yes")
+	if !answered || !strings.Contains(became, "send a note to Ana") {
+		t.Fatalf("the yes: %v %q", answered, became)
+	}
+	asked("a held deed's yes", became)
+	hold("a-2", func(string) (string, error) { return "sent to Ana", nil }) // CONTROL: the yes made it, and it is done
+	if answered, became := r.k.ConfirmSays(ViaDirect, "Yes"); !answered || strings.Contains(became, "asked for it") || strings.Contains(became, not) {
+		t.Errorf("CONTROL: a yes that made it: %v %q", answered, became)
 	}
 }

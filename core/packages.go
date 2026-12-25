@@ -529,6 +529,11 @@ func askCause(role, verb, plugin string) string {
 	return fmt.Sprintf("%s: %s of %s", role, verb, plugin)
 }
 
+// onlyAsked: what her model is told to say of a deed that is asked for and not yet seen to have happened. It says
+// what TO say before what not to: told only "Do not say that it is done", her model said it as done in 3 of 4
+// ("I've set", "I've increased"; ivx-image, 25 December 2026, a car's climate).
+const onlyAsked = "Tell the person that you have asked for it. Do not say that it is done."
+
 // packageWords: what became of a package's call, for whoever made it: its status and her words. said: a delegate's
 // words for what became of it; of a doubted deed that is asked, the question; of a deed its own rules refused, the
 // refusing rule's sentence (carry.go itsRules).
@@ -547,7 +552,7 @@ func packageWords(name, verb string, o ontolink.Outcome, said string, err error)
 	case o.Status == "sent" && o.Reason == "unknown":
 		return "unknown", fmt.Sprintf("Not known: %s was asked to %s, and did not say what became of it. Say so; do not ask it again unless the person does.", name, what)
 	case o.Status == "sent":
-		return "sent", strings.TrimSpace(fmt.Sprintf("Asked for, not yet seen to have happened: %s (%s). Do not say that it is done. %s", what, name, said))
+		return "sent", strings.TrimSpace(fmt.Sprintf("Asked for, not yet seen to have happened: %s (%s). %s %s", what, name, onlyAsked, said))
 	case o.Status == "failed" && said != "":
 		return "failed", fmt.Sprintf("It did not work: %s (%s): %s", what, name, said)
 	case o.Status == "doubted" && said != "": // held, and asked of the person (holdCarried)
