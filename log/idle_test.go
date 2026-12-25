@@ -34,6 +34,12 @@ func TestAnIdleLogIsClosedAndOpensAgain(t *testing.T) {
 		t.Fatalf("CONTROL: busy, no write-ahead file: %v", err)
 	}
 	time.Sleep(IdleClose + time.Second) // the pool's cleaner runs at most once a second
+	// the cleaner counts the connection closed when it STARTS to close it, and open until the driver has finished
+	// (a checkpoint and the write-ahead file's removal): on a slow machine the two are apart (CI, 25 December 2026,
+	// under -race: "MaxIdleTimeClosed:1 OpenConnections:1 InUse:1" at this line). The end of the closing is waited for.
+	for end := time.Now().Add(5 * time.Second); l.db.Stats().OpenConnections != 0 && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond)
+	}
 	if st := l.db.Stats(); st.OpenConnections != 0 {
 		t.Fatalf("idle past IdleClose, still open: %+v", st)
 	}
