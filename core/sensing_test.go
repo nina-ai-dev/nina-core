@@ -329,8 +329,8 @@ func TestWithTheNetworkDownHerRulesActAndTheNewsWaitsForHerVoice(t *testing.T) {
 func TestKeptNewsIsBoundedAndCoalesced(t *testing.T) {
 	var k Core
 	for i := 0; i < keptMax+5; i++ {
-		k.keepNote(fmt.Sprint("news ", i), fmt.Sprint("note ", i))
-		k.keepNote("news same", fmt.Sprint("same ", i))
+		k.keepNote(fmt.Sprint("news ", i), fmt.Sprint("note ", i), "")
+		k.keepNote("news same", fmt.Sprint("same ", i), "")
 	}
 	if len(k.loop.kept) != keptMax || k.loop.keptDropped == 0 {
 		t.Fatalf("kept %d, dropped %d", len(k.loop.kept), k.loop.keptDropped)

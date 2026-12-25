@@ -23,9 +23,8 @@ import (
 const (
 	nothingLost  = "" // nothing is lost with the note: a greeting, a remark she may offer
 	onHerScreens = "" // her screens have it already: a card that asks, her task's answer, what a finger touched
-	// owed: NOT WRITTEN YET. Her rules' narration (what they did, what became of a wish, an idea, her stock, a
-	// which-one's answer) is worded for her model and kept as such while she cannot speak; a ring's sentence is
-	// her timers'. Until they are, such a note unsaid is lost as before.
+	// owed: NOT WRITTEN YET: a ring's sentence, which is her timers'. Until it is, a ring unsaid is lost as before.
+	// (Her rules' narration has its words: shown.go.)
 	owed = ""
 )
 

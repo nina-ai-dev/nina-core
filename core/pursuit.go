@@ -846,6 +846,7 @@ func (k *Core) pursuitActed(q, l string, t *tasks.Task) {
 	p, open := k.pursuitOf("wish", q)
 	open = open && p.l == l
 	words := "your task for the " + plainWord(q) + " ended: " + strings.TrimRight(result, ". ")
+	shown := shownWishActed(q, l, result, t.Calls > 0, open)
 	if t.Calls == 0 { // no call went out, so nothing was done, whatever its answer says (localhost, 2026-12-15: a local
 		// model wrote its calls as text, none was made, and "I turned on the kitchen ventilation" reached the person)
 		words = "your task for the " + plainWord(q) + " ended with nothing done: none of its calls went out"
@@ -857,9 +858,9 @@ func (k *Core) pursuitActed(q, l string, t *tasks.Task) {
 	note := "Your home's rules tell you what became of a wish (" + plainWord(q) + " " + l + "): " + words + ". Tell the person in " +
 		"one sentence what was done; say how it is now only as a reading says it."
 	if k.newsHeld() {
-		k.keepNote("news wish,"+q, note)
+		k.keepNote("news wish,"+q, note, shown)
 	} else {
-		k.View.Say("rules", "info", note, owed)
+		k.View.Say("rules", "info", note, shown)
 	}
 	k.loopLog("said", map[string]any{"kind": "acted", "quality": q, "level": l, "open": open, "held": k.newsHeld()})
 	if open {

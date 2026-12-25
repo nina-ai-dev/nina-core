@@ -297,7 +297,7 @@ func (k *Core) memberDo(d, c string) {
 	words := fmt.Sprintf("to %s the %s, for what the person wished", plainWord(d), plainWord(c))
 	switch {
 	case o.Status == "done":
-		k.loopSayDone(r.plugin+","+r.verb+","+key, words, "a wish of the person's")
+		k.loopSayDone(r.plugin+","+r.verb+","+key, words, "a wish of the person's", shownDone(shownDeed(d, c), wishOfYours))
 	case cannot != "": // as loopAnswer says a cannot of her link's: the person hears which one is missing
 		route := k.loopRoute(d, c)
 		if strings.HasPrefix(cannot, "there is no ") {
@@ -306,7 +306,7 @@ func (k *Core) memberDo(d, c string) {
 		} else {
 			words += ". They would do it themselves and cannot tell which is meant (" + plainWord(cannot) + "); on the person's word, " + route
 		}
-		said := k.loopOffer(r.plugin+","+r.verb+","+key, words, "a wish of the person's")
+		said := k.loopOffer(r.plugin+","+r.verb+","+key, words, "a wish of the person's", shownIdea(shownDeed(d, c), wishOfYours, ideaCannot(cannot)))
 		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "cannot: " + said, "why": cannot})
 	}
 }
@@ -590,7 +590,7 @@ func (k *Core) memberTask(d, c string, r loopRoute) {
 		k.loopLog("member", row)
 		if o.Status == "done" {
 			k.loopSayDone(r.plugin+","+r.verb+","+key, fmt.Sprintf("to %s the %s, for what the person wished", plainWord(d), plainWord(c)),
-				"a wish of the person's")
+				"a wish of the person's", shownDone(shownDeed(d, c), wishOfYours))
 		}
 	}()
 }
@@ -936,10 +936,11 @@ func (k *Core) memberAskRight(p pursuit, d, c string) {
 		"nothing here reads the %s. Ask the person whether it is right for them now: their yes is consider with "+
 		"direction=enough; if it is not, consider what=is with how it is for them.", plainWord(p.q), p.l, plainWord(d),
 		plainWord(c), plainWord(p.q))
+	shown := shownWishAsked(p.q, p.l, shownDeed(d, c))
 	if k.newsHeld() {
-		k.keepNote("news wish,"+p.q, note)
+		k.keepNote("news wish,"+p.q, note, shown)
 	} else {
-		k.View.Say("rules", "info", note, owed)
+		k.View.Say("rules", "info", note, shown)
 	}
 	k.loopLog("said", map[string]any{"kind": "asked right", "quality": p.q, "level": p.l, "deed": d, "class": c, "held": k.newsHeld()})
 }

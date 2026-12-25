@@ -102,7 +102,7 @@ type stockState struct {
 	// what is planned for today (coming.go): class → what is planned, in the providers' words; and whether a look was
 	coming       map[string][]string
 	comingLooked bool
-	kept         []string // her notes of what runs low for what is coming, kept while nobody was there
+	kept         []keptNote // her notes of what runs low for what is coming, kept while nobody was there
 }
 
 // within: the class, or one above it (her ontology's is_a; a class of the united vocabulary as what it is judged as).
@@ -396,20 +396,21 @@ func (k *Core) stockConcluded(out []string) string {
 	k.stock.mu.Lock()
 	names, whose := slices.Clone(k.stock.names[supply]), slices.Clone(k.stock.whose[supply])
 	k.stock.mu.Unlock()
-	note := stockNote(names, k.comingTitles(class), whose)
+	titles := k.comingTitles(class)
+	note, shown := stockNote(names, titles, whose), shownStock(names, titles)
 	k.mu.Lock()
 	nobody := k.presenceSeen && !k.presence.Present
 	k.mu.Unlock()
 	if nobody || k.quietNow() {
 		k.stock.mu.Lock()
-		k.stock.kept = append(k.stock.kept, note)
+		k.stock.kept = append(k.stock.kept, keptNote{note: note, shown: shown})
 		k.stock.mu.Unlock()
 		if !nobody {
 			return "kept: quiet"
 		}
 		return "kept"
 	}
-	k.View.Say("stock", "info", note, owed)
+	k.View.Say("stock", "info", note, shown)
 	return "said"
 }
 
@@ -434,18 +435,7 @@ func stockWhose(provider string, raw json.RawMessage) string {
 // stockNote: her note, the provider's words for what runs low, the plan's for what is planned, and whose list a yes
 // goes to.
 func stockNote(names, titles, whose []string) string {
-	low := "something on the list of what runs low"
-	if len(names) > 0 {
-		low = strings.Join(names, ", ")
-	}
-	planned := "a meal is planned for today"
-	switch len(titles) {
-	case 0:
-	case 1:
-		planned = titles[0] + " is planned for today"
-	default:
-		planned = strings.Join(titles, ", ") + " are planned for today"
-	}
+	low, planned := stockParts(names, titles)
 	to := "the list of the provider that says it runs low"
 	if len(whose) > 0 {
 		to = strings.Join(slices.Compact(slices.Sorted(slices.Values(whose))), " or ")
@@ -453,6 +443,23 @@ func stockNote(names, titles, whose []string) string {
 	return fmt.Sprintf("The pantry runs low on %s, and %s. Tell the person in a sentence and offer to put it on the "+
 		"shopping list. If they say yes, give it to a task to add it to %s, not to another list. Add nothing unless "+
 		"they say yes.", low, planned, to)
+}
+
+// stockParts: what runs low and what is planned for today, in words (her model's note and the person's share them).
+func stockParts(names, titles []string) (low, planned string) {
+	low = "something on the list of what runs low"
+	if len(names) > 0 {
+		low = strings.Join(names, ", ")
+	}
+	planned = "a meal is planned for today"
+	switch len(titles) {
+	case 0:
+	case 1:
+		planned = titles[0] + " is planned for today"
+	default:
+		planned = strings.Join(titles, ", ") + " are planned for today"
+	}
+	return low, planned
 }
 
 // sayKept: somebody came in or a conversation opened: what was kept while nobody was there is said now.
@@ -465,7 +472,7 @@ func (k *Core) sayKept(why string) {
 	k.stock.kept = nil
 	k.stock.mu.Unlock()
 	for _, n := range kept {
-		k.View.Say("stock", "info", n, owed)
+		k.View.Say("stock", "info", n.note, n.shown)
 		k.stockLog(map[string]any{"note": "said", "kept": true, "why": why})
 	}
 }

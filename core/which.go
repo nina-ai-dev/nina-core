@@ -182,7 +182,7 @@ func (k *Core) TakeWhich(a metishome.ChoiceAnswer) (string, error) {
 		k.Log.Append(k.Cfg.Now(), "which", "failed", "", "", map[string]any{"tool": w.Tool, "error": err.Error()}, 1)
 		return "", err
 	}
-	return "They chose " + chosen.Label + ". " + res, nil
+	return theyChose + chosen.Label + ". " + res, nil
 }
 
 // tickWhich: an option of the open card of several ticked or unticked.
@@ -229,7 +229,7 @@ func (k *Core) whichAgain(w Which, set []WhichOption, by string) (string, error)
 	if failed == len(set) {
 		return "", fmt.Errorf("%s", strings.Join(said, "; "))
 	}
-	return "They chose " + strings.Join(names, ", ") + ". " + strings.Join(said, " "), nil
+	return theyChose + strings.Join(names, ", ") + ". " + strings.Join(said, " "), nil
 }
 
 // WhichTap: an option touched on one of her screens (a person in the room, in the role a spoken answer is taken in):
@@ -240,7 +240,7 @@ func (k *Core) WhichTap(generation, option string) error {
 		return err
 	}
 	if k.View != nil && strings.TrimSpace(res) != "" {
-		k.View.Say("which", "info", res, owed)
+		k.View.Say("which", "info", res, shownChosen(res))
 	}
 	return nil
 }

@@ -152,8 +152,8 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 		t.Fatalf("unset and its set-up are no news (only the lapse between them is): %d, %q", n, last)
 	}
 	// kept while quiet: the newer word of the same plugin replaces the older; another plugin's stays
-	k.keepNote("plugin prana", "Her prana plugin cannot reach its service: …")
-	k.keepNote("plugin tuya", "Her tuya plugin is no longer signed in: …")
+	k.keepNote("plugin prana", "Her prana plugin cannot reach its service: …", "")
+	k.keepNote("plugin tuya", "Her tuya plugin is no longer signed in: …", "")
 	k.mu.Lock()
 	k.presenceSeen, k.presence.Present = true, false
 	k.mu.Unlock()
@@ -162,6 +162,10 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	var said []string
 	for _, n := range k.loop.kept {
 		said = append(said, n.note)
+		// kept with its words for the person (shown.go): her own sentence, no instruction to her model
+		if n.key == "plugin tuya" && (!strings.HasPrefix(n.shown, "My tuya plugin ") || !strings.HasSuffix(n.shown, "cannot be used until it is fixed.") || strings.Contains(n.shown, "Tell the person")) {
+			t.Errorf("the kept note of her tuya plugin, for the person: %q", n.shown)
+		}
 	}
 	k.loop.mu.Unlock()
 	kept := strings.Join(said, "|")

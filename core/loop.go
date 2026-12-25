@@ -751,7 +751,7 @@ func (k *Core) loopAdvice(r metishome.Reasoning, rule string) bool {
 		how := "left by her rules"
 		offered := func(decides string) string {
 			return k.loopOffer(key, fmt.Sprintf("%q. It is %s; on the person's yes, it is done by the tool home_%s with intent %s",
-				text, decides, row.Member, row.Verb), why)
+				text, decides, row.Member, row.Verb), why, shownIdea(shownDeed(row.Deed, row.Class), why, ideaOnYes))
 		}
 		switch {
 		case err != nil || out == nil:
@@ -760,7 +760,8 @@ func (k *Core) loopAdvice(r metishome.Reasoning, rule string) bool {
 				k.View.Deliver(view.Line{Source: view.Rules, Domain: r.Domain, Kind: r.Kind, Text: r.Line})
 			}
 		case len(got.did) > 0: // hers to do, and done: the advice is a report of what she did
-			how = k.loopSayDone(got.did[0].plugin+","+got.did[0].verb+","+row.Deed+","+row.Class, fmt.Sprintf("%q You did it yourself (the %s's %s)", text, plainWord(got.did[0].plugin), got.did[0].verb), why)
+			how = k.loopSayDone(got.did[0].plugin+","+got.did[0].verb+","+row.Deed+","+row.Class, fmt.Sprintf("%q You did it yourself (the %s's %s)", text, plainWord(got.did[0].plugin), got.did[0].verb), why,
+				shownDone(shownDeed(row.Deed, row.Class), why))
 		case kind == "suggest":
 			how = k.loopAskPerson(&loopRoute{plugin: row.Member, verb: row.Verb}, row.Deed, row.Class, fmt.Sprintf("to %s the %s (%s)", plainWord(row.Deed), plainWord(row.Class), text), false)
 			if how == "" {
@@ -999,14 +1000,15 @@ func (k *Core) loopMay() bool { return !k.quietNow() }
 
 // loopSayDone: what her rules did themselves is said, with the reason: now, or kept while nobody is there.
 // key: what was done (its deed and target): a newer word of the same deed takes the older one's place when kept.
-func (k *Core) loopSayDone(key, words, why string) string {
+// shown: the same for the person, should her voice not say it (shownDone).
+func (k *Core) loopSayDone(key, words, why, shown string) string {
 	note := "Your home's rules did something themselves (" + why + "): " + words + ". Tell the person in one sentence " +
 		"what was done and why. It is easily taken back: they need only say so."
 	if k.newsHeld() {
-		k.keepNote("done "+key, note)
+		k.keepNote("done "+key, note, shown)
 		return "done, kept to say"
 	}
-	k.View.Say("rules", "info", note, owed)
+	k.View.Say("rules", "info", note, shown)
 	return "done, said"
 }
 
@@ -1016,11 +1018,12 @@ func (k *Core) loopSayDone(key, words, why string) string {
 func (k *Core) loopSayNews(key, words, why string) string {
 	note := "Your home's rules tell you what became of it (" + why + "): " + words + ". Tell the person in one sentence; " +
 		"nothing is to be done for it."
+	shown := shownNews(words) // its words are her own already ("I am not getting further with ...")
 	if k.newsHeld() {
-		k.keepNote("news "+key, note)
+		k.keepNote("news "+key, note, shown)
 		return "kept"
 	}
-	k.View.Say("rules", "info", note, owed)
+	k.View.Say("rules", "info", note, shown)
 	return "said"
 }
 
@@ -1665,13 +1668,13 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), words: words}
 			k.loop.mu.Unlock()
 			how = "done"
-			if offer {
-				how = k.loopSayDone(key, words, why)
+			if offer { // why is her rules' bookkeeping (what was asked of them): not for the person
+				how = k.loopSayDone(key, words, why, shownDone(shownDeed(m.deed, m.class), ""))
 			}
 		case route == "":
 			words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
 			if offer {
-				how = k.loopOffer(key, words, why)
+				how = k.loopOffer(key, words, why, shownIdea(shownDeed(m.deed, m.class), "", ideaNothingCan))
 			}
 		default:
 			asked := ""
@@ -1703,7 +1706,11 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			switch {
 			case asked != "" || guess:
 			case offer:
-				how = k.loopOffer(key, words, why)
+				end := ideaOnYes
+				if cannot != "" && m.kind != "suggest" {
+					end = ideaCannot(cannot)
+				}
+				how = k.loopOffer(key, words, why, shownIdea(shownDeed(m.deed, m.class), "", end))
 			default:
 				k.loop.mu.Lock()
 				if k.loop.ideas == nil {
@@ -1805,7 +1812,8 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 
 // loopOffer: an idea of hers that nobody asked for, as a note of her own. Once in a while for the same idea; kept
 // while nobody is there or quiet is asked, and said when somebody comes in or a conversation opens (loopSayKept).
-func (k *Core) loopOffer(key, words, why string) string {
+// shown: the idea for the person, should her voice not say it (shownIdea).
+func (k *Core) loopOffer(key, words, why, shown string) string {
 	now := k.Cfg.Now()
 	note := "Your home's rules have an idea of their own (" + why + "): " + words + ". Say it to the person in a sentence " +
 		"with the reason; do nothing before they say yes."
@@ -1820,10 +1828,10 @@ func (k *Core) loopOffer(key, words, why string) string {
 	k.loop.ideas[key] = &loopIdea{at: now, open: true, words: words}
 	k.loop.mu.Unlock()
 	if k.newsHeld() {
-		k.keepNote("idea "+key, note)
+		k.keepNote("idea "+key, note, shown)
 		return "kept"
 	}
-	k.View.Say("rules", "info", note, owed)
+	k.View.Say("rules", "info", note, shown)
 	return "said"
 }
 
@@ -1841,7 +1849,7 @@ func (k *Core) loopSayKept(why string) {
 		return
 	}
 	if len(kept) == 1 && dropped == 0 {
-		k.View.Say("rules", "info", kept[0].note, owed)
+		k.View.Say("rules", "info", kept[0].note, shownKept(kept, 0))
 		k.loopLog("idea", map[string]any{"how": "said", "kept": true, "why": why})
 		return
 	}
@@ -1856,7 +1864,7 @@ func (k *Core) loopSayKept(why string) {
 	if dropped > 0 {
 		fmt.Fprintf(&b, "\n(%d older ones were dropped: there were too many.)", dropped)
 	}
-	k.View.Say("rules", "info", b.String(), owed)
+	k.View.Say("rules", "info", b.String(), shownKept(kept, dropped))
 	k.loopLog("idea", map[string]any{"how": "said", "kept": len(kept), "dropped": dropped, "why": why, "digest": true})
 }
 
@@ -1864,14 +1872,15 @@ func (k *Core) loopSayKept(why string) {
 const keptMax = 20
 
 // keptNote: a note kept for the person, by its key (a newer note of the same key takes the older one's place).
-type keptNote struct{ key, note string }
+// keptNote: a note for her model kept to be said later, and the same in words for the person (shown; shown.go).
+type keptNote struct{ key, note, shown string }
 
 // keepNote: a note kept to be said later, coalesced by key and bounded.
-func (k *Core) keepNote(key, note string) {
+func (k *Core) keepNote(key, note, shown string) {
 	k.loop.mu.Lock()
 	defer k.loop.mu.Unlock()
 	k.loop.kept = slices.DeleteFunc(k.loop.kept, func(n keptNote) bool { return n.key == key })
-	k.loop.kept = append(k.loop.kept, keptNote{key, note})
+	k.loop.kept = append(k.loop.kept, keptNote{key, note, shown})
 	if over := len(k.loop.kept) - keptMax; over > 0 {
 		k.loop.kept = k.loop.kept[over:]
 		k.loop.keptDropped += over
@@ -1915,7 +1924,7 @@ func (k *Core) loopSay(s ontolink.Said) {
 				if route := k.loopRoute(s.Deed, s.Class); route != "" {
 					words += ". It is for a person to decide; on their yes, " + route
 				}
-				how = k.loopOffer(s.Deed+","+s.Class, words, "a suggestion")
+				how = k.loopOffer(s.Deed+","+s.Class, words, "a suggestion", shownIdea(shownDeed(s.Deed, s.Class), "", ideaOnYes))
 			}
 			k.loopLog("said", map[string]any{"kind": s.Kind, "deed": s.Deed, "class": s.Class, "why": s.Why, "because": s.Because, "how": how})
 		}()

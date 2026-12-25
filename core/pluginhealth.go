@@ -179,7 +179,7 @@ func (k *Core) pluginNews(name, variable, value, ref string) {
 	if nobody || k.quietNow() || k.View == nil {
 		// kept, and a newer word of the same plugin replaces the older (the person never hears a stale alarm:
 		// claudia, s-b3a8011a); logged, so "told once" can be seen while it is kept
-		k.keepNote("plugin "+name, note)
+		k.keepNote("plugin "+name, note, shown)
 		if k.Log != nil {
 			k.Log.Append(k.Cfg.Now(), "plugin", "news", name, "", map[string]any{"plugin": name, "said": "kept", "note": note}, 1)
 		}
