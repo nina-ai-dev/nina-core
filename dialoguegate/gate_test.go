@@ -350,3 +350,48 @@ func TestAnyToolOfHersMadeOnWordsToSomeoneElseIsNotRun(t *testing.T) {
 		}
 	}
 }
+
+// A TURN WHOSE BEGINNING WAS NOT HEARD (her dialogue's "missed_start": the device's microphone opened in the middle of
+// its sound): the fact is the turn's, and it is written with each claim made from that turn, so that her log says
+// which deeds were read from a sentence without its beginning. It decides nothing yet: the request is committed
+// and its quote is read as heard, as today. CONTROLS: a turn without the word, and one with it said false: no
+// claim carries it; and the fact does not pass to the next turn.
+func TestAClaimSaysThatItsTurnsBeginningWasNotHeard(t *testing.T) {
+	var claims []map[string]any
+	s := &sink{}
+	g := New(true, func(kind, key string, data any) {
+		if kind == "claim" {
+			claims = append(claims, data.(map[string]any))
+		}
+		s.rec(kind, key, data)
+	})
+	g.Wait = 10 * time.Millisecond
+	calls := new(int)
+	f := g.Wrap("home_air", tool(calls))
+	say := func(id, words string, e map[string]any) {
+		t.Helper()
+		ev := map[string]any{"ev": "turn", "turn": id, "text": words}
+		for k, v := range e {
+			ev[k] = v
+		}
+		g.Observe(ev)
+		call(g, f, map[string]any{"intent": "ON", "act": "request", "evidence": words})
+		if last(s) != Committed || s.verdicts[len(s.verdicts)-1]["quote"] != "heard" {
+			t.Fatalf("%q: %v", words, s.verdicts[len(s.verdicts)-1])
+		}
+	}
+	say("1", "add to 18 degrees please", map[string]any{"missed_start": true})
+	say("2", "some fresh air please", nil)
+	say("3", "and a little more of it", map[string]any{"missed_start": false})
+	if len(claims) != 3 || *calls != 3 {
+		t.Fatalf("%d claims, %d calls", len(claims), *calls)
+	}
+	for i, want := range []bool{true, false, false} {
+		if got, said := claims[i]["missed_start"]; (got == true) != want || said && !want {
+			t.Errorf("claim %d: missed_start %v (said %v), want %v", i+1, got, said, want)
+		}
+	}
+	if !g.turns[claims[0]["proposal"].(Proposal).Turn].MissedStart {
+		t.Error("the turn itself does not keep the fact")
+	}
+}
