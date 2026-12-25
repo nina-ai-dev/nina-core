@@ -1643,6 +1643,12 @@ func (k *Core) SetVoice(v Voice) {
 		v.Context("pointing", nothingBeforeLine) // nothing is before them yet (attention.go)
 	}
 	k.timersContext()
+	// Her settings as her log has them last, in force from her first moment: the switch her settings page shows, the
+	// name she answers to, her attention settings. (Until 25 December 2026 they were read only on the line below, five
+	// seconds later: a person who opened her settings right after a start saw the defaults.) The line below stays: her
+	// open records told to a screen that came a moment late, and her settings read and told once more, for such a
+	// screen and for a part attached after her voice (Nina Live's WhatsApp: what of it is shown).
+	k.loadSettings(context.Background())
 	go func() { time.Sleep(5 * time.Second); k.surprisesNow(); k.loadSettings(context.Background()) }() // to her screens
 }
 
