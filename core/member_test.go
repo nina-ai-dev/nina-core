@@ -976,3 +976,43 @@ func TestAPersonsOwnDeedIsHersOnce(t *testing.T) {
 		t.Errorf("done told %v, want once", d)
 	}
 }
+
+// A beat that read her director's holds before a person's own deed was told does not make her carry it again: the
+// receipt is written first, then her rules are told called(D, K); a beat between the two dropped the receipt as told
+// done, so her doing(D, K) found none and carried the deed a second time (TestAPersonsOwnDeedIsHersOnce, on four CPUs
+// under the race detector: carried [done refused]). Here the beat runs between the two on purpose. CONTROL: a receipt
+// whose deed nobody holds is still dropped.
+func TestABeatBeforeAPersonsDeedWasToldDoesNotCarryItAgain(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	h.cold(t, r)
+	key := "begin,heating"
+	stale := r.k.memberHeld() // her holds as a beat read them, before the person's call
+	if stale.doing[key] {
+		t.Fatalf("doing %s held before anything carried it", key)
+	}
+	r.k.mbr.callMu.Lock() // memberCalled: its receipt written, its called not told yet
+	at := r.k.Cfg.Now()
+	r.k.loopTellAs(herRules, receiptRel("begin", "heating"), strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
+	beat := make(chan struct{})
+	go func() { defer close(beat); r.k.memberDue(stale) }()
+	time.Sleep(300 * time.Millisecond)
+	r.k.memberTold("called(" + key + ")")
+	r.k.mbr.callMu.Unlock()
+	<-beat
+	time.Sleep(time.Second) // what her rules concluded of it has had its time
+	for _, row := range rows(r, "member") {
+		if how, _ := row["how"].(string); strings.HasPrefix(how, "carried") && row["deed"] == "begin" && row["class"] == "heating" {
+			t.Fatalf("the person's deed was carried again by her: %v", row)
+		}
+	}
+	if d := toldHer(r, "done("); len(d) > 1 {
+		t.Errorf("done told %v, want once at most", d)
+	}
+	// CONTROL: a receipt no deed of her director's stands for is dropped
+	r.k.loopTellAs(herRules, receiptRel("end", "heating"), strconv.FormatFloat(r.k.Cfg.Now(), 'f', 0, 64), receiptStands)
+	r.k.memberDue(r.k.memberHeld())
+	if _, ok := r.k.receipts()["end,heating"]; ok {
+		t.Fatal("CONTROL: a receipt nobody holds doing was kept")
+	}
+}

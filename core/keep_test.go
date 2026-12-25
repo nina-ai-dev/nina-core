@@ -66,8 +66,11 @@ func keptRow(t *testing.T, r *rig) map[string]any {
 
 // stopped: the rig's clean stop (a snapshot, the world stream before it pruned).
 func stopped(r *rig) {
-	r.stop()
-	time.Sleep(400 * time.Millisecond)
+	r.stop()                           // her loop has ended
+	time.Sleep(400 * time.Millisecond) // what its last beat started (memberBeat, againBeat) has had its time
+	// and nothing of hers writes to the log any more: a late write (her home's event, a beat's goroutine) after the
+	// next start opened the file took a seq that start took too (UNIQUE constraint failed: events.seq; CI, -race)
+	r.k.Log.Close()
 }
 
 // What her director keeps outlives a clean restart: cooking going, told before it, is going after it, and nothing is
@@ -141,7 +144,12 @@ func TestAKeptMemoryOfAnotherImageIsNotRestored(t *testing.T) {
 	r := keptRig(t, path, true)
 	tellHer(t, r, "noted(begin,cooking)")
 	stopped(r)
-	r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "kept", "", "", world.DirectorPart{Kept: map[string]int{"going(cooking)": 1}, Key: "0123456789ab/asker"}, 1)
+	L, err := nlog.Open(path) // between her stop and her start, another image's memory
+	if err != nil {
+		t.Fatal(err)
+	}
+	L.Append(r.k.Cfg.Now(), world.Stream, "kept", "", "", world.DirectorPart{Kept: map[string]int{"going(cooking)": 1}, Key: "0123456789ab/asker"}, 1)
+	L.Close()
 	again := keptRig(t, path, true)
 	if holdsAtom(again, "going(cooking)") {
 		t.Errorf("another image's memory was restored")
@@ -241,7 +249,13 @@ func TestAReplayThatFailsStartsHerDirectorAnew(t *testing.T) {
 		if how == "question" { // a question her rules refuse (an atom that is not her host's to put in)
 			r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "asked", "", "", world.Asked{At: 2, Atoms: []string{"nonsense(x)"}, Seed: 5}, 1)
 		}
-		again := keptRig(t, path, true) // the first never stopped: a crash; this one starts
+		// the first never stopped: a crash; this one starts, on what the crash left (SQLite's snapshot of the log as it
+		// stood): opened on the file the first still wrote, two writers took one seq (CI, under the race detector)
+		path = filepath.Join(t.TempDir(), "crashed.db")
+		if err := r.k.Log.Backup(path); err != nil {
+			t.Fatal(err)
+		}
+		again := keptRig(t, path, true)
 		row := keptRow(t, again)
 		diag := false
 		again.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {

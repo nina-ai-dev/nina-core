@@ -135,6 +135,7 @@ func TestAConclusionStandsInTheWorldAsItsRule(t *testing.T) {
 	if strings.Contains(after, "unnamed") || strings.Contains(after, "{") {
 		t.Errorf("a class's own name or a slot said: %q", after)
 	}
+	r.stop() // the controls change her director's sentence, which her beat reads too (go test -race): her loop ends first
 	sentence := k.gate.L.Sentence
 	k.gate.L.Sentence = func(string) string { return "" }
 	if got := k.loopConclusions(); len(got) != 0 {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -389,5 +390,46 @@ func TestTheFirstPersonAfterHerStartIsGreetedAfterAnEmptyNight(t *testing.T) {
 				t.Fatalf("%d greetings, want %d\n%v", n, c.greets, r.v.notes)
 			}
 		})
+	}
+}
+
+// When a do-not-disturb sync returns, the quiet is as the sources ask: also when her beat syncs at the same moment
+// (CI under the race detector: the card's switch on, and not quiet just after; core/dnd.go). CONTROL: before the
+// change, not quiet, and after it is off again, not quiet.
+func TestADoNotDisturbSyncReturnsWhenTheQuietIsTold(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil || r.k.World == nil {
+		t.Skip("no ontology")
+	}
+	if r.k.quietNow() {
+		t.Fatal("CONTROL: quiet before anything asked it")
+	}
+	for i := 0; i < 40; i++ {
+		on := i%2 == 0
+		r.k.mu.Lock()
+		r.k.settings.DND = on // the switch as a source changes it; the syncs below tell it
+		r.k.mu.Unlock()
+		var wg sync.WaitGroup
+		var wrong atomic.Int32
+		start := make(chan struct{})
+		for j := 0; j < 3; j++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				r.k.dndSync(false)
+				if r.k.quietNow() != on {
+					wrong.Add(1)
+				}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		if n := wrong.Load(); n != 0 {
+			t.Fatalf("round %d (asked %v): %d of 3 syncs returned before the quiet was so", i, on, n)
+		}
+	}
+	if r.k.quietNow() {
+		t.Fatal("CONTROL: quiet after the last off")
 	}
 }

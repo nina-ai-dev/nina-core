@@ -313,7 +313,8 @@ type Core struct {
 	dndOn      bool     // what the sources asked together, as last told
 	dndWhy     string
 	dndKnown   bool
-	base       *Settings // the temperament's numbers from its file
+	dndMu      sync.Mutex // one dndSync at a time, to its end: another returned before the world was told (dnd.go)
+	base       *Settings  // the temperament's numbers from its file
 	lastMinute string
 	mood       *persona.Selector // Nina's temperament; nil without one
 	moodAt     time.Time

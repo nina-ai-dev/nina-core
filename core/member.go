@@ -68,6 +68,10 @@ type memberHost struct {
 	// edgeMu: a reading's edges and a done are told one after the other, never together (finding 2): her sensing
 	// takes what its port holds and tells it under it, and so does a done, after what the port holds then
 	edgeMu sync.Mutex
+	// callMu: a person's own deed's receipt and its called(D, K) are written as one, and a receipt is dropped as told
+	// done only under it: a beat that had read her director's holds before the call was told (doing not held yet)
+	// dropped the receipt just written, and she carried the person's deed a second time (CI, under load)
+	callMu sync.Mutex
 }
 
 // member: her host runs her pursuit unit's way (rules.keep, and an ontology whose unit takes wish(Q)).
@@ -316,6 +320,8 @@ func (k *Core) memberDo(d, c string) {
 // its span is over (memberDue), and a wish it is a way for waits on it. memberDo carries nothing whose receipt stands,
 // so the deed goes out once, by the person's call. Her rules that do not know the deed take nothing of it.
 func (k *Core) memberCalled(d, c string, o metishome.Outcome) {
+	k.mbr.callMu.Lock() // its receipt and its called told as one (memberDropReceipt)
+	defer k.mbr.callMu.Unlock()
 	key := d + "," + c
 	at := k.Cfg.Now()
 	k.mbr.mu.Lock()
@@ -862,9 +868,8 @@ func (k *Core) memberDue(h memberHolds) {
 	var due []string
 	now := k.Cfg.Now()
 	for key, at := range k.receipts() {
-		if !h.doing[key] { // told done before (or her director has it no longer)
-			d, c, _ := strings.Cut(key, ",")
-			k.loopTellAs(herRules, receiptRel(d, c), "", 0)
+		if !h.doing[key] { // told done before (or her director has it no longer), as her holds are now
+			k.memberDropReceipt(key)
 			continue
 		}
 		span, ok := k.spanOf(key, h.waits[key])
@@ -880,6 +885,18 @@ func (k *Core) memberDue(h memberHolds) {
 	defer k.mbr.edgeMu.Unlock()
 	standing := k.receipts() // told meanwhile (a beat that waited for the lock): not again
 	k.memberDone(slices.DeleteFunc(due, func(key string) bool { _, ok := standing[key]; return !ok }))
+}
+
+// memberDropReceipt: a receipt whose deed her director no longer holds doing is dropped, as her holds are NOW, not as
+// a beat read them before: a person's own deed (memberCalled) writes its receipt before her rules are told it.
+func (k *Core) memberDropReceipt(key string) {
+	k.mbr.callMu.Lock()
+	defer k.mbr.callMu.Unlock()
+	if _, ok := k.receipts()[key]; !ok || k.memberHeld().doing[key] {
+		return
+	}
+	d, c, _ := strings.Cut(key, ",")
+	k.loopTellAs(herRules, receiptRel(d, c), "", 0)
 }
 
 // memberDone: the deeds told done, each in a question of its own, after the readings that moved and are not told

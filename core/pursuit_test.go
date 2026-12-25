@@ -214,9 +214,14 @@ func TestAWishsActingTaskAsksAsHerself(t *testing.T) {
 	ctx := context.WithValue(context.Background(), herOwnTask{}, true)
 	status, text := air.Call(ctx, map[string]any{"intent": "ON", "device": "lab ventilation"})
 	t.Logf("as herself: %s: %s", status, text)
-	r.k.loop.mu.Lock()
-	after := r.k.loop.actedN
-	r.k.loop.mu.Unlock()
+	// counted by the gate's Done, which metishome calls just after it hands the outcome back (metishome.go: ch <- o,
+	// then s.ended): on a slow machine the count comes a moment after the call returns
+	after := before
+	for end := time.Now().Add(5 * time.Second); status == "done" && after == before && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		r.k.loop.mu.Lock()
+		after = r.k.loop.actedN
+		r.k.loop.mu.Unlock()
+	}
 	if status != "done" || after != before+1 {
 		t.Fatalf("a mild deed of hers: %s: %s; counted %d → %d (want done, one more)", status, text, before, after)
 	}
@@ -234,6 +239,7 @@ func TestAWishsActingTaskAsksAsHerself(t *testing.T) {
 	if status, _ := air.Call(context.Background(), map[string]any{"intent": "OFF", "device": "lab ventilation"}); status == "" {
 		t.Fatal("no answer")
 	}
+	time.Sleep(300 * time.Millisecond) // a count, were it one, comes a moment after the call returns (above)
 	r.k.loop.mu.Lock()
 	again := r.k.loop.actedN
 	r.k.loop.mu.Unlock()

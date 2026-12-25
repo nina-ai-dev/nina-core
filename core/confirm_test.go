@@ -321,7 +321,11 @@ func TestAnAnswerIsTakenBeforeHerRulesAreTold(t *testing.T) {
 func TestOneQuestionTakesOneAnswer(t *testing.T) {
 	var mu sync.Mutex
 	var views []CardView
-	rigConfig = func(c *Config) { c.OnCard = func(v CardView) { mu.Lock(); views = append(views, v); mu.Unlock() } } // before her loop runs
+	var late atomic.Int64         // seconds the lapse below puts on her clock, which her loop reads too
+	rigConfig = func(c *Config) { // before her loop runs
+		c.OnCard = func(v CardView) { mu.Lock(); views = append(views, v); mu.Unlock() }
+		c.Now = func() float64 { return float64(time.Now().UnixNano())/1e9 + float64(late.Load()) }
+	}
 	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
 	rigConfig = nil
@@ -389,9 +393,6 @@ func TestOneQuestionTakesOneAnswer(t *testing.T) {
 		}
 	}
 	// the lapse and a tap at one moment
-	now := r.k.Cfg.Now
-	var late atomic.Int64 // seconds: her loop reads the clock too
-	r.k.Cfg.Now = func() float64 { return now() + float64(late.Load()) }
 	for i := 0; i < 12; i++ {
 		id := fmt.Sprintf("c-late-%d", i)
 		hold(id)

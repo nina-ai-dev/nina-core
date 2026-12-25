@@ -136,7 +136,12 @@ func (k *Core) dndNow() (on bool, why string) {
 
 // dndSync tells the world and her screens when what is asked changed (each beat, and when a source spoke: FORCE).
 // Nothing asked at her start is not told: the world has it so already.
+//
+// One at a time, to the world's answer: two at once (her beat's and a source's) both saw the change, the first marked
+// it told, and the second returned before the first had told the world, so a word just after it was not quiet yet.
 func (k *Core) dndSync(force bool) error {
+	k.dndMu.Lock()
+	defer k.dndMu.Unlock()
 	on, why := k.dndNow()
 	k.mu.Lock()
 	first := !k.dndKnown

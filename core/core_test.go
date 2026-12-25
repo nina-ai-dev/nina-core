@@ -141,8 +141,20 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	}
 	t.Cleanup(func() { L.Close() })
 	ctx, stop := context.WithCancel(context.Background())
-	r.stop = stop
-	t.Cleanup(stop)
+	// The stop waits for her loop's end (its checkpoint and snapshot written): a start on the same log, or the test's
+	// clean-up of its folders, while it still wrote took one seq twice (UNIQUE constraint failed: events.seq) or found
+	// a folder not empty (TempDir RemoveAll), on CI's slower machines under the race detector.
+	var ran chan struct{} // nil until her loop runs
+	r.stop = func() {
+		stop()
+		if ran != nil {
+			select {
+			case <-ran:
+			case <-time.After(30 * time.Second):
+			}
+		}
+	}
+	t.Cleanup(r.stop)
 	// NINA_TEST_ROUTE=1: every card's intent through the director (the redesign's step 4): the whole suite again
 	cfg := Config{Log: L, Root: root, Map: rigMap, Metisc: os.Getenv("METISC"), Composed: true, Device: device{&r.k},
 		RouteIntents:   os.Getenv("NINA_TEST_ROUTE") != "",
@@ -197,7 +209,8 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 			k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: d.Entity, State: "off"}}))
 		}
 	}
-	go k.Run(ctx, max(rigBeat, 100*time.Millisecond))
+	ran = make(chan struct{})
+	go func() { defer close(ran); k.Run(ctx, max(rigBeat, 100*time.Millisecond)) }()
 	time.Sleep(400 * time.Millisecond)
 	return r
 }
