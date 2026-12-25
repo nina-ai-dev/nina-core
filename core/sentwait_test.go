@@ -9,6 +9,7 @@ package core
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,8 +31,9 @@ func carryRows(k *Core, kind string) (n int) {
 
 // WHAT BECAME OF A SENT DEED WITHIN HER WAIT IS HER ANSWER. It came about: "done", noted at once, and nothing is told
 // later a second time. It failed: "failed", with the plugin's words. Not within the wait (the car is slow), never
-// known, or no outcome given: "sent" as before, with the later telling as before. And she does not wait the whole
-// time when the end comes early. CONTROL: with no wait (as a Nina ships) an end that is already there changes
+// known, or said not to be known: "sent" as before, with the later telling as before and the end handed on as it
+// came. And she does not wait the whole time when the end comes early. WHAT ITS DELEGATE HAS TO TELL THE PERSON OF A
+// LATE END (Carried.Late) is told once when the end comes after her answer, and never when the end was her answer. CONTROL: with no wait (as a Nina ships) an end that is already there changes
 // nothing: "sent".
 func TestWhatBecameOfASentDeedWithinHerWaitIsHerAnswer(t *testing.T) {
 	const wait = 600 * time.Millisecond
@@ -39,18 +41,24 @@ func TestWhatBecameOfASentDeedWithinHerWaitIsHerAnswer(t *testing.T) {
 		name   string
 		wait   time.Duration
 		after  time.Duration // when its plugin knows the end
-		end    func(chan Carried)
+		end    func(chan Carried, func())
 		status string // her answer's
 		text   string // in her answer
 		soon   bool   // the end was her answer: a row carry-soon, and no later telling
 		going  int    // music going in the end
+		text2  string // in her log's row of the later telling ("" not looked at)
+		late   int32  // how often the end's Late was called: once when it came after her answer, never when it was her answer
 	}{
-		{"it came about within her wait", wait, 40 * time.Millisecond, func(l chan Carried) { l <- Carried{Status: "confirmed"} }, "done", "Done: ", true, 1},
-		{"it failed within her wait", wait, 40 * time.Millisecond, func(l chan Carried) { l <- Carried{Status: "failed", Text: "no sound"} }, "failed", "no sound", true, 0},
-		{"it came about after her wait", wait, wait + 500*time.Millisecond, func(l chan Carried) { l <- Carried{Status: "confirmed"} }, "sent", "Asked for, not yet seen to have happened", false, 1},
-		{"never known, said within her wait", wait, 40 * time.Millisecond, func(l chan Carried) { close(l) }, "sent", "Asked for, not yet seen to have happened", false, 0},
-		{"no outcome, said within her wait", wait, 40 * time.Millisecond, func(l chan Carried) { l <- Carried{Status: "fine"} }, "sent", "Asked for, not yet seen to have happened", false, 0},
-		{"CONTROL: no wait, the end already there", 0, -1, func(l chan Carried) { l <- Carried{Status: "confirmed"} }, "sent", "Asked for, not yet seen to have happened", false, 1},
+		{"it came about within her wait", wait, 40 * time.Millisecond, func(l chan Carried, late func()) { l <- Carried{Status: "confirmed", Late: late} }, "done", "Done: ", true, 1, "", 0},
+		{"it failed within her wait", wait, 40 * time.Millisecond, func(l chan Carried, late func()) { l <- Carried{Status: "failed", Text: "no sound", Late: late} }, "failed", "no sound", true, 0, "", 0},
+		{"it came about after her wait", wait, wait + 500*time.Millisecond, func(l chan Carried, late func()) { l <- Carried{Status: "confirmed"} }, "sent", "Asked for, not yet seen to have happened", false, 1, "", 0},
+		{"it failed after her wait", wait, wait + 500*time.Millisecond, func(l chan Carried, late func()) { l <- Carried{Status: "failed", Text: "no sound", Late: late} }, "sent", "Asked for, not yet seen to have happened", false, 0, "", 1},
+		{"never known, said within her wait", wait, 40 * time.Millisecond, func(l chan Carried, late func()) { close(l) }, "sent", "Asked for, not yet seen to have happened", false, 0, "", 0},
+		{"not known, said within her wait", wait, 40 * time.Millisecond, func(l chan Carried, late func()) {
+			l <- Carried{Status: "unknown", Text: "it cannot be seen", Late: late}
+		}, "sent", "Asked for, not yet seen to have happened", false, 0, "it cannot be seen", 1},
+		{"CONTROL: no wait, the end already there", 0, -1, func(l chan Carried, late func()) { l <- Carried{Status: "confirmed"} }, "sent", "Asked for, not yet seen to have happened", false, 1, "", 0},
+		{"CONTROL: no wait, a failure already there", 0, -1, func(l chan Carried, late func()) { l <- Carried{Status: "failed", Text: "no sound", Late: late} }, "sent", "Asked for, not yet seen to have happened", false, 0, "", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			k := noHome(t, true)
@@ -58,10 +66,12 @@ func TestWhatBecameOfASentDeedWithinHerWaitIsHerAnswer(t *testing.T) {
 			later := make(chan Carried, 1)
 			n := &radioNode{reads: "sounding", say: func(context.Context) (Carried, error) { return Carried{Status: "sent", Later: later}, nil }}
 			radio(t, k, n)
+			var late atomic.Int32
+			tell := func() { late.Add(1) }
 			if c.after < 0 {
-				c.end(later)
+				c.end(later, tell)
 			} else {
-				time.AfterFunc(c.after, func() { c.end(later) })
+				time.AfterFunc(c.after, func() { c.end(later, tell) })
 			}
 			began := time.Now()
 			st, text := askRadio(k, "RADIO_PLAY")
@@ -88,6 +98,9 @@ func TestWhatBecameOfASentDeedWithinHerWaitIsHerAnswer(t *testing.T) {
 				if g := goingNow(t, k, "music"); g != c.going {
 					t.Errorf("going %d a moment later, want %d", g, c.going)
 				}
+				if n := late.Load(); n != 0 {
+					t.Errorf("the end was her answer, and its delegate told the person %d times more", n)
+				}
 				return
 			}
 			if g := goingNow(t, k, "music"); g != 0 && c.after >= 0 {
@@ -99,6 +112,13 @@ func TestWhatBecameOfASentDeedWithinHerWaitIsHerAnswer(t *testing.T) {
 			}
 			if soon := carryRows(k, "package-carry-soon"); soon != 0 {
 				t.Errorf("her log has %d rows carry-soon for an end that was not her answer", soon)
+			}
+			if c.text2 != "" && !strings.Contains(said, c.text2) {
+				t.Errorf("the later telling: %s, want the end as it came (%q)", said, c.text2)
+			}
+			time.Sleep(50 * time.Millisecond)
+			if n := late.Load(); n != c.late {
+				t.Errorf("its delegate told the person %d times, want %d", n, c.late)
 			}
 		})
 	}

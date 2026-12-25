@@ -27,9 +27,14 @@ const CarryWait = 3 * time.Second
 // Later, for what is not known at the answer (sent, or an error): what became of it in the end, given once: confirmed
 // or failed. Closed with nothing given, it is never known, and stays noted as sent. Whoever returns it must give or
 // close it.
+//
+// Late, of an end given through Later: what its delegate has to tell the person when that end comes AFTER her answer
+// (a car's port: "what you asked for did not come about"); nil: nothing. She calls it then, once. An end that came
+// within her wait (Config.SentWait) is her answer itself, and Late is not called: the person is told once.
 type Carried struct {
 	Status, Text string
 	Later        <-chan Carried
+	Late         func()
 }
 
 // Delegate makes the call of a verb its rules let through. An error is an outcome not known: the call may have
@@ -233,9 +238,9 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 // case is told as what it is: done, or that it did not work; only a deed that takes longer is "asked for", and its
 // end is told later as before.
 //
-// → c as it stands now: confirmed or failed when that came within the wait (then nothing is left to tell later);
-// else c as it was. Closed within the wait with nothing given, or given no outcome: it is never known, which is the
-// later telling's to say (settleLater reads the close).
+// → c as it stands now: confirmed or failed when that came within the wait (then nothing is left to tell later, and
+// the end's Late is not called); else c as it was. Closed within the wait with nothing given, or given no outcome:
+// that is the later telling's to say, and it is handed on as it came.
 func (k *Core) soon(name, verb string, c Carried) Carried {
 	if c.Status != "sent" || c.Later == nil || k.Cfg.SentWait <= 0 {
 		return c
@@ -250,9 +255,13 @@ func (k *Core) soon(name, verb string, c Carried) Carried {
 				"after_ms": time.Since(began).Milliseconds()})
 			return Carried{Status: end.Status, Text: firstNonEmpty(end.Text, c.Text)}
 		}
-		never := make(chan Carried)
-		close(never)
-		c.Later = never
+		// not her answer: it is the later telling's, as it came (closed with nothing given: never known)
+		again := make(chan Carried, 1)
+		if known {
+			again <- end
+		}
+		close(again)
+		c.Later = again
 	case <-wait.C:
 	}
 	return c
@@ -270,6 +279,9 @@ func (k *Core) settleLater(own *ownRules, name, verb string, t ontolink.Ticket, 
 	own.sent(1)
 	go func() {
 		c, known := <-later
+		if known && c.Late != nil { // before own.call: a word to the person, nothing of the deed's crossing
+			c.Late()
+		}
 		own.call.Lock()
 		defer own.call.Unlock()
 		defer k.toldGoing(own, name) // what its state said meanwhile waited for this
