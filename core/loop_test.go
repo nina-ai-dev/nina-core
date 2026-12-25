@@ -119,6 +119,7 @@ func TestWhatGoesOnIsAReadingForHerRules(t *testing.T) {
 	if _, ok := r.k.ConsiderTool(); !ok || r.k.gate == nil {
 		t.Skip("no ontology to read, or the ontology is off")
 	}
+	r.stop() // her beat reads what goes on anew (loopGoingRead): it replaced the reading set here (CI, 2026-12-25)
 	r.k.loopGoingRead() // the first look: nothing has just begun
 	r.k.loop.mu.Lock()
 	r.k.loop.going = map[string]string{"cooking": "here"}
