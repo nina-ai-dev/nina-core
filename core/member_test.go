@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -128,6 +129,38 @@ func rows(r *rig, kind string) []map[string]any {
 	return out
 }
 
+// toldBeforeEnd: the atoms with that prefix her director was asked about before the pursuit (aim, quality) ended, in
+// her log's order (its questions' rows, each written before what it concludes is acted on; her member rows are
+// written after, so a done's row follows the stop it brought about). Once a wish is reached no wish waits on its deed,
+// and the deed has had its time (memberDue): its done, told a beat after, is no done told before it (with two slow
+// processors 4 runs of 16 had it at the check, at full speed 1 of 40).
+func toldBeforeEnd(r *rig, prefix, aim, q string) []string {
+	var out []string
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Stream != "ontology" {
+			return nil
+		}
+		row := map[string]any{}
+		json.Unmarshal(e.Data, &row)
+		switch {
+		case e.Kind == "pursuit" && row["aim"] == aim && row["quality"] == q && row["how"] != "taken up" && row["how"] != "suspended" && row["how"] != "resumed": // as ended
+			return errStopRead
+		case e.Kind == "tick-question": // written as the question is asked, before what it concludes is acted on
+			if xs, ok := row["atoms"].([]any); ok {
+				for _, x := range xs {
+					if s := fmt.Sprint(x); strings.HasPrefix(s, prefix) {
+						out = append(out, s)
+					}
+				}
+			}
+		}
+		return nil
+	})
+	return out
+}
+
+var errStopRead = errors.New("read far enough")
+
 // toldHer: the member rows that told her director an atom with that prefix.
 func toldHer(r *rig, prefix string) []string {
 	var out []string
@@ -177,6 +210,21 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 
 func keptOf(r *rig, prefixes ...string) []string { return picked(kept(r), prefixes...) }
 
+// actingOn: how many of her tasks act on a wish for the quality (a wish's body, pursueAct). Her search on the question
+// beside it (why is it cold, reading only: loopSearch) acts on nothing, and is not counted: whether it is still looking
+// when the deed is carried is the machine's speed (8 of 8 runs counted it with two slow processors, 0 of 12 at full
+// speed).
+func actingOn(r *rig, q string) (n int) {
+	r.k.loop.mu.Lock()
+	defer r.k.loop.mu.Unlock()
+	for _, run := range r.k.loop.running {
+		if run.aim == "wish" && run.q == q {
+			n++
+		}
+	}
+	return n
+}
+
 // THE AIR, the world answers: a person wants it right in a cold bedroom; nothing her rules know explains the cold, so
 // the way against it goes out: her host begins the bedroom unit's heater as her own deed (no task of hers acts), and
 // writes its receipt. The bedroom warms before the heating's span is over: the wish is reached by her rules' own base
@@ -194,16 +242,45 @@ func TestAWishsDeedIsCarriedAndTheWorldAnswers(t *testing.T) {
 	if _, ok := r.k.receipts()["begin,heating"]; !ok {
 		t.Fatalf("no receipt for the heating")
 	}
-	if n := len(r.k.loop.running); n > 0 {
+	if n := actingOn(r, "temperature"); n > 0 {
 		t.Errorf("%d task(s) of hers act on the wish: its ways are her rules'", n)
 	}
 	for c := 16.0; c <= 21; c++ {
 		h.reads(t, r, "sensor.test_bedroom_temperature", c)
 	}
 	waitFor(t, "the wish reached", func() bool { return ended(r, "wish", "temperature") == "satisfied" })
-	if d := toldHer(r, "done("); len(d) > 0 {
+	if d := toldBeforeEnd(r, "done(", "wish", "temperature"); len(d) > 0 {
 		t.Errorf("a done was told before the deed had its time: %v", d)
 	}
+	waitFor(t, "nothing of the wish kept", func() bool { return len(keptOf(r, "doing(", "waits_on(", "pursuing(wish", "asks(")) == 0 })
+}
+
+// A confirmation's question can be the first to see a wish reached. Her rules ask the person about the heating too, and
+// that question lapses after two minutes (confirmOpen) while the bedroom warms: when it is asked before the reading's
+// own question, her director concludes the wish satisfied there. What it concludes of her pursuits is kept as any
+// beat's is (pursuitKeep): the wish ends, satisfied. (Seen as a slow run's "waited 10 s for the wish reached": the
+// lapse's question concluded satisfied(wish, temperature), and nothing of hers ended the wish.)
+func TestAConfirmationsQuestionThatSeesTheWishReachedEndsIt(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	h.cold(t, r)
+	r.k.lift(thePerson, "wanted", "temperature", "fair", "here", "", "")
+	h.heaterOn(t)
+	waitFor(t, "the heating carried for the wish", func() bool { return slices.Contains(carried(r, "begin", "heating"), "done") })
+	waitFor(t, "the person asked about the heating", func() bool {
+		r.k.confirm.mu.Lock()
+		defer r.k.confirm.mu.Unlock()
+		return len(r.k.confirm.open) > 0
+	})
+	// the bedroom warms, and its readings' question waits (her sensing holds what it read while a done is told): the
+	// lapse's question is the first her director is asked with the bedroom fair
+	r.k.mbr.edgeMu.Lock()
+	for c := 16.0; c <= 21; c++ {
+		h.reads(t, r, "sensor.test_bedroom_temperature", c)
+	}
+	r.k.confirmLapse()
+	r.k.mbr.edgeMu.Unlock()
+	waitFor(t, "the wish reached", func() bool { return ended(r, "wish", "temperature") == "satisfied" })
 	waitFor(t, "nothing of the wish kept", func() bool { return len(keptOf(r, "doing(", "waits_on(", "pursuing(wish", "asks(")) == 0 })
 }
 
@@ -223,6 +300,9 @@ func TestAWishsDeedThatBringsNothingIsHerStop(t *testing.T) {
 	}
 	h.clock.pass(31)
 	waitFor(t, "done(begin,heating) told", func() bool { return len(toldHer(r, "done(begin,heating)")) == 1 })
+	if d := toldBeforeEnd(r, "done(", "wish", "temperature"); !slices.Equal(d, []string{"done(begin,heating)"}) {
+		t.Errorf("CONTROL of toldBeforeEnd: a done told while the wish stands is %v, want it", d)
+	}
 	waitFor(t, "her stop", func() bool { return ended(r, "wish", "temperature") == "stuck" })
 	if len(keptOf(r, "doing(", "waits_on(", "pursuing(wish", "closed(")) > 0 {
 		t.Errorf("her director still keeps %v", keptOf(r, "doing(", "waits_on(", "pursuing(wish", "closed("))
