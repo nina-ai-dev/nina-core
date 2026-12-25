@@ -291,7 +291,20 @@ func (k *Core) keepSettings(action string, st Settings) error {
 	before := k.settings
 	k.mu.Unlock()
 	if err := k.applySettings(st); err != nil {
-		return err
+		// What her core refuses is not kept either: the settings before it are put back, or her mind would hold what
+		// her log has not, the next setting's row would carry it in, and every setting after it would be answered with
+		// its error. One refusal is not this setting's: her task runner no longer takes a chain of models (or a
+		// thinking level) that was good when it was saved (a provider's key taken away since). That is forgiven at
+		// her start (her config's is used, the rest of her settings kept), and it is forgiven here: a setting that
+		// did not touch it is kept and written, with her config's still in use. Only a setting that changes the
+		// models or the level is refused by them.
+		var stale staleChain
+		if !errors.As(err, &stale) ||
+			stale.models != nil && !slices.Equal(st.TaskModels, before.TaskModels) ||
+			stale.thinking != nil && st.TaskThinking != before.TaskThinking {
+			k.applySettings(before)
+			return err
+		}
 	}
 	if _, err := k.Log.Append(k.Cfg.Now(), "settings", "set", action, "", st, 1); err != nil {
 		k.applySettings(before)
@@ -354,19 +367,27 @@ func (k *Core) applySettings(st Settings) error {
 			v.Context("name", "")
 		}
 	}
-	var chainErr error
+	var stale staleChain
 	if k.Tasks != nil { // last: a chain naming a model her config no longer has keeps the rest of her settings
-		if chainErr = k.Tasks.SetChain(st.TaskModels); chainErr != nil {
+		if stale.models = k.Tasks.SetChain(st.TaskModels); stale.models != nil {
 			k.Tasks.SetChain(nil) // her config's chain
 		}
-		if err := k.Tasks.SetThinking(st.TaskThinking); err != nil { // a saved level no longer offered: her config's
+		if stale.thinking = k.Tasks.SetThinking(st.TaskThinking); stale.thinking != nil { // a saved level no longer offered: her config's
 			k.Tasks.SetThinking("")
-			chainErr = errors.Join(chainErr, err)
 		}
 	}
 	k.settingsNow()
-	return chainErr
+	if stale.models != nil || stale.thinking != nil {
+		return stale
+	}
+	return nil
 }
+
+// staleChain: her task runner did not take the settings' chain of models, or their thinking level, and uses her
+// config's: the rest of the settings is at work (applySettings).
+type staleChain struct{ models, thinking error }
+
+func (s staleChain) Error() string { return errors.Join(s.models, s.thinking).Error() }
 
 // settingsNow tells her screens the settings, with what they can choose from.
 func (k *Core) settingsNow() {
