@@ -298,6 +298,16 @@ func (s *Selector) Override(mood string, until time.Time) {
 	s.override.mood, s.override.until = mood, until
 }
 
+// Held is the mood forced now ("": none, or its time is over).
+func (s *Selector) Held(now time.Time) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.override.mood != "" && now.Before(s.override.until) {
+		return s.override.mood
+	}
+	return ""
+}
+
 // Eval is the mood now: the best by score, unless the current one has held less than MinStay or
 // the best does not win by Advantage. The first call takes the best.
 func (s *Selector) Eval(now time.Time, activity string) State {

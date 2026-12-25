@@ -317,6 +317,8 @@ type Core struct {
 	base       *Settings  // the temperament's numbers from its file
 	lastMinute string
 	mood       *persona.Selector // Nina's temperament; nil without one
+	standIn    *standingIn       // a stand-in's temperament while it stands in (standin.go); nil: Nina's runs
+	standIns   map[string]*standingIn
 	moodAt     time.Time
 	moodAct    string
 	moodState  persona.State
@@ -983,8 +985,9 @@ func (k *Core) clock() {
 // activity is what the home is doing, for the temperament: its sleep or wake mood, someone
 // talking, music playing ("" for nothing in particular).
 func (k *Core) activity() string {
+	sel, _ := k.moodSel()
 	for _, h := range k.moody {
-		if m := h.MoodNow(); k.mood != nil && k.mood.C.Activity[m] != "" { // a mood of the home her temperament heeds
+		if m := h.MoodNow(); sel != nil && sel.C.Activity[m] != "" { // a mood of the home her temperament heeds
 			return m // (catalog/persona.yaml, activity: sleep and wake have a row)
 		}
 	}
@@ -1004,13 +1007,18 @@ func (k *Core) activity() string {
 // new mood, her voice gets its prompt block (keyed "persona", between turns), the log a line and
 // the dashboard her persona. Deterministic: catalog/persona.yaml and the clock decide.
 func (k *Core) temperament() {
-	if k.mood == nil {
+	sel, who := k.moodSel() // a stand-in's while it stands in: its own moods, its voice's block and her log's line
+	if sel == nil {
 		return
 	}
 	now := time.Unix(int64(k.Cfg.Now()), 0)
 	act := k.activity()
 	k.mu.Lock()
-	due := k.moodAt.IsZero() || now.Sub(k.moodAt) >= k.mood.C.Every || act != k.moodAct
+	if cur, _ := k.moodSelLocked(); cur != sel { // who stands in changed meanwhile: the next beat has it
+		k.mu.Unlock()
+		return
+	}
+	due := k.moodAt.IsZero() || now.Sub(k.moodAt) >= sel.C.Every || act != k.moodAct
 	if !due {
 		k.mu.Unlock()
 		return
@@ -1018,12 +1026,22 @@ func (k *Core) temperament() {
 	first := k.moodAt.IsZero() && k.moodState.Mood == ""
 	k.moodAt, k.moodAct = now, act
 	if first { // once more in 30 s: the panel's pages may not have been listening yet
-		k.moodAt = now.Add(30*time.Second - k.mood.C.Every)
+		k.moodAt = now.Add(30*time.Second - sel.C.Every)
 	}
 	prev := k.moodState.Mood
-	st := k.mood.Eval(now, act)
+	st := sel.Eval(now, act)
 	k.moodState = st
 	k.mu.Unlock()
+	if who != "" { // a stand-in: its moods are its own; Nina's portrait, her dashboard's entity and her light are hers
+		if st.Mood != prev {
+			if v := k.Voice(); v != nil {
+				v.Context("persona", st.Prompt(sel.C))
+			}
+			k.Log.Append(k.Cfg.Now(), "persona", st.Mood, st.Artwork, "", map[string]any{"from": prev, "activity": act,
+				"temperament": st.Temperament, "moon": st.Moon, "override": st.Override, "stands_in": who}, 1)
+		}
+		return
+	}
 	// to Nina's own screen, every evaluation (her panel keeps the last for a page loading now)
 	if l, ok := k.Voice().(interface{ Log(string, map[string]any) }); ok {
 		l.Log("persona", map[string]any{"artwork": st.Artwork, "mood": st.Mood, "since": st.Since.Format(time.RFC3339),
@@ -1039,7 +1057,7 @@ func (k *Core) temperament() {
 		return
 	}
 	if v := k.Voice(); v != nil {
-		v.Context("persona", st.Prompt(k.mood.C))
+		v.Context("persona", st.Prompt(sel.C))
 	}
 	k.herLight(st.Mood, now)
 	if st.Mood != prev {
