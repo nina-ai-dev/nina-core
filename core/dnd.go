@@ -105,10 +105,9 @@ func (k *Core) DNDFrom(on bool, ref string) error {
 	st := k.settings
 	k.mu.Unlock()
 	st.DND = on
-	if err := k.applySettings(st); err != nil {
+	if err := k.keepSettings("dnd", st); err != nil {
 		return err
 	}
-	k.Log.Append(k.Cfg.Now(), "settings", "set", "dnd", "", st, 1)
 	return k.dndSync(true)
 }
 
@@ -137,6 +136,9 @@ func (k *Core) dndNow() (on bool, why string) {
 // dndSync tells the world and her screens when what is asked changed (each beat, and when a source spoke: FORCE).
 // Nothing asked at her start is not told: the world has it so already.
 //
+// Told is what the world has answered: a tell that fails is tried again at the next beat, or the switch and the quiet
+// her rules read would stay apart (IVX VAL-IT34, 25 December 2026).
+//
 // One at a time, to the world's answer: two at once (her beat's and a source's) both saw the change, the first marked
 // it told, and the second returned before the first had told the world, so a word just after it was not quiet yet.
 func (k *Core) dndSync(force bool) error {
@@ -146,7 +148,7 @@ func (k *Core) dndSync(force bool) error {
 	k.mu.Lock()
 	first := !k.dndKnown
 	changed := first || on != k.dndOn || why != k.dndWhy
-	told := k.dndOn
+	told, toldWhy := k.dndOn, k.dndWhy
 	k.dndOn, k.dndWhy, k.dndKnown = on, why, true
 	k.mu.Unlock()
 	var err error
@@ -154,7 +156,11 @@ func (k *Core) dndSync(force bool) error {
 		if why == "" {
 			why = "settings"
 		}
-		err = k.DND(on, why)
+		if err = k.DND(on, why); err != nil { // the world did not take it: it is not told, and the next beat tells it again
+			k.mu.Lock()
+			k.dndOn, k.dndWhy, k.dndKnown = told, toldWhy, !first
+			k.mu.Unlock()
+		}
 	}
 	if changed || force {
 		k.settingsNow()

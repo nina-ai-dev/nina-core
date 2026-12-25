@@ -272,14 +272,32 @@ func (k *Core) Action(action, arg string) (bool, error) {
 	default:
 		return false, nil
 	}
-	if err := k.applySettings(st); err != nil {
+	if err := k.keepSettings(action, st); err != nil {
 		return true, err
 	}
-	k.Log.Append(k.Cfg.Now(), "settings", "set", action, "", st, 1)
 	if action == "dnd_spans" {
 		return true, k.dndSync(true)
 	}
 	return true, nil
+}
+
+// keepSettings puts the settings to work and writes them to her log, which is where they are kept. A row that cannot
+// be written (her disc is full or held): the settings before it are put back, to work and on her screens, and the
+// error is the answer, so her page says that it could not be saved. What she has in mind is never ahead of what
+// her log has last, or the next setting's row would carry this one in and her next start would lose or keep it by
+// chance (IVX VAL-IT34: "Last committed value remains"; found by nina-car's run of it, 25 December 2026).
+func (k *Core) keepSettings(action string, st Settings) error {
+	k.mu.Lock()
+	before := k.settings
+	k.mu.Unlock()
+	if err := k.applySettings(st); err != nil {
+		return err
+	}
+	if _, err := k.Log.Append(k.Cfg.Now(), "settings", "set", action, "", st, 1); err != nil {
+		k.applySettings(before)
+		return fmt.Errorf("her settings could not be saved: %w", err)
+	}
+	return nil
 }
 
 // applySettings puts the settings to work and tells her screens.
