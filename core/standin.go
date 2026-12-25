@@ -120,7 +120,7 @@ func (k *Core) HeldMood(name string) string {
 		look := k.settings.Persona
 		k.mu.Unlock()
 		for m, d := range k.mood.C.Moods {
-			if look != "" && look != "auto" && d.Artwork == look {
+			if look != "" && d.Artwork == look { // auto is no artwork
 				return m
 			}
 		}
