@@ -96,7 +96,7 @@ type played struct {
 // lastPlayed: the stations the music's log tuned, the latest first, each once (at most N).
 func lastPlayed(ctx context.Context, L *nlog.Log, n int) []played {
 	var all []played
-	_ = L.Read(ctx, 0, func(e nlog.Event) error {
+	_ = L.Replay(ctx, func(e nlog.Event) error { // her music's log: her state, however old
 		if e.Kind != "tuned" {
 			return nil
 		}

@@ -958,7 +958,7 @@ func (k *Core) calledSince(r loopRoute, at float64) bool {
 		return false
 	}
 	found := false
-	k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+	k.Log.Replay(context.Background(), func(e nlog.Event) error { // her habits' calls: her state, however old
 		if found || e.At < at || e.Kind != r.plugin {
 			return nil
 		}

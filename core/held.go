@@ -21,7 +21,7 @@ import (
 // openHeld: the things held, rebuilt from the log (stream held), before the world opens.
 func (k *Core) openHeld(ctx context.Context, c Config) {
 	var past []held.Event
-	c.Log.Read(ctx, 0, func(e nlog.Event) error {
+	c.Log.Replay(ctx, func(e nlog.Event) error {
 		var he held.Event
 		if json.Unmarshal(e.Data, &he) == nil {
 			past = append(past, he)

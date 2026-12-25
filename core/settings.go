@@ -417,7 +417,7 @@ func (k *Core) MarketChanged() { k.settingsNow() }
 // loadSettings applies the last settings from the log (at the start).
 func (k *Core) loadSettings(ctx context.Context) {
 	var last *Settings
-	k.Log.Read(ctx, 0, func(e nlog.Event) error {
+	k.Log.Replay(ctx, func(e nlog.Event) error {
 		var st Settings
 		if json.Unmarshal(e.Data, &st) == nil {
 			last = &st

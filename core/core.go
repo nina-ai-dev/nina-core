@@ -405,7 +405,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	var hosts map[string]metishome.HostSpec
 	if (c.Timers || c.Composed) && has("timers") {
 		var past []timers.Event
-		c.Log.Read(ctx, 0, func(e nlog.Event) error {
+		c.Log.Replay(ctx, func(e nlog.Event) error {
 			var te timers.Event
 			if json.Unmarshal(e.Data, &te) == nil {
 				past = append(past, te)
@@ -436,7 +436,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	if c.Composed && has("routines") {
 		if _, err := os.Stat(filepath.Join(c.Root, "domains", "routines", "domain.yaml")); err == nil {
 			var past []routines.Event
-			c.Log.Read(ctx, 0, func(e nlog.Event) error {
+			c.Log.Replay(ctx, func(e nlog.Event) error {
 				var re routines.Event
 				if json.Unmarshal(e.Data, &re) == nil {
 					past = append(past, re)
@@ -556,7 +556,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	}
 	if (c.Composed || c.Music != nil) && has("music") {
 		var past []music.Event
-		c.Log.Read(ctx, 0, func(e nlog.Event) error {
+		c.Log.Replay(ctx, func(e nlog.Event) error {
 			var me music.Event
 			if json.Unmarshal(e.Data, &me) == nil {
 				past = append(past, me)
@@ -625,7 +625,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	}
 	if c.Composed && has("habits") {
 		var past []habits.Call
-		c.Log.Read(ctx, 0, func(e nlog.Event) error {
+		c.Log.Replay(ctx, func(e nlog.Event) error {
 			var hc habits.Call
 			if json.Unmarshal(e.Data, &hc) == nil {
 				past = append(past, hc)
@@ -2404,7 +2404,7 @@ func (k *Core) openCognition(ctx context.Context, c *Config, hosts *map[string]m
 	if err != nil {
 		return fmt.Errorf("the cognition: %w", err)
 	}
-	c.Log.Read(ctx, 0, func(e nlog.Event) error {
+	c.Log.Replay(ctx, func(e nlog.Event) error {
 		var d struct{ Slot, Words string }
 		if json.Unmarshal(e.Data, &d) == nil && d.Slot != "" {
 			if e.Kind == "release" {

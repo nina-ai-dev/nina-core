@@ -50,10 +50,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS episodes USING fts5(text, kind, at UNINDEXED,
 // Log is the open file. Append is safe from any goroutine; the subscribers see the events in
 // seq order.
 type Log struct {
-	db   *sql.DB
-	mu   sync.Mutex
-	last int64
-	subs []chan Event
+	db    *sql.DB
+	mu    sync.Mutex
+	last  int64
+	subs  []chan Event
+	state map[string]bool // the streams replayed through this log (Replay): never bounded (Bound)
 }
 
 // IdleClose: her database's connection is closed this long after its last use, and opened again by the next (the
