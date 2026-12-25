@@ -3,6 +3,8 @@ package core
 import (
 	"errors"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
@@ -119,23 +121,56 @@ func TestACardIsOneViewWhoseCloseSaysWhy(t *testing.T) {
 	}
 }
 
+// seenViews: the card views a test's OnCard was given, kept under a lock: her loop's goroutines publish them while
+// the test reads (go test -race).
+type seenViews struct {
+	mu sync.Mutex
+	vs []CardView
+}
+
+func (s *seenViews) add(v CardView) {
+	s.mu.Lock()
+	s.vs = append(s.vs, v)
+	s.mu.Unlock()
+}
+
+func (s *seenViews) n() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.vs)
+}
+
+func (s *seenViews) last() CardView {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.vs[len(s.vs)-1]
+}
+
+func (s *seenViews) all() []CardView {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.vs)
+}
+
 // A held call's question as read: "May I …?", its options "Yes, this once", "No", "Always for this"; a tap answers it
 // (tapped), the person's words in the room (ConfirmFrom: said); nobody answering lapses it. CONTROL: a tap that is not
 // an option closes nothing.
 func TestAQuestionBeforeAHeldCallIsAViewToo(t *testing.T) {
+	views := &seenViews{}
+	rigConfig = func(c *Config) { c.OnCard = views.add } // before her loop runs
+	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
+	rigConfig = nil
 	if r.k.gate == nil {
 		t.Skip("no ontology")
 	}
-	var views []CardView
-	r.k.Cfg.OnCard = func(v CardView) { views = append(views, v) }
 	held := func(id string) Held {
 		return Held{ID: id, Demander: "provider", Plugin: "google", Tool: "google_doc_share", Deed: "publish", Class: "record",
 			What: "share the document Plans with erin.cooper@example.org", Answer: func(string) (string, error) { return "done", nil }}
 	}
-	last := func() CardView { return views[len(views)-1] }
-	if r.k.HoldForConfirmation(held("c-1")) != "asked" || len(views) == 0 {
-		t.Fatalf("not asked: %+v", views)
+	last := views.last
+	if r.k.HoldForConfirmation(held("c-1")) != "asked" || views.n() == 0 {
+		t.Fatalf("not asked: %+v", views.all())
 	}
 	v := last()
 	if v.Kind != "confirm" || v.Card != ConfirmCard+"c-1" || v.Generation != "c-1" || v.State != CardOpen ||

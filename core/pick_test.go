@@ -44,13 +44,17 @@ func TestAContactPointIsPickedByHerRules(t *testing.T) {
 // none is no card either. CONTROLS: a which-one with no pick is kind which; "none of these" calls nothing.
 func TestAPickIsTheWhichCardAskedByHerRules(t *testing.T) {
 	withOntology(t, ontologyDir(t))
+	views := &seenViews{}
+	rigConfig = func(c *Config) { // before her loop runs (set after, they raced with it: go test -race)
+		c.OnCard = views.add
+		c.OnScreenChoices = func([]metishome.ChoiceCard) {}
+	}
+	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
+	rigConfig = nil
 	if !r.k.knows("sending(") {
 		t.Skip("the director has no reach member")
 	}
-	var views []CardView
-	r.k.Cfg.OnCard = func(v CardView) { views = append(views, v) }
-	r.k.Cfg.OnScreenChoices = func([]metishome.ChoiceCard) {}
 	var calls []string
 	offer := func(pick *Pick, addrs ...string) Which {
 		w := Which{What: "which address for Erin", Tool: "mail_send", Role: r.k.AsksAs(), Pick: pick,
@@ -64,10 +68,10 @@ func TestAPickIsTheWhichCardAskedByHerRules(t *testing.T) {
 	if !r.k.OfferWhich(offer(p, "erin@work.example", "erin@home.example")) || p.Outcome != PickAsk || p.Slot != "mail_address" {
 		t.Fatalf("several: %+v", p)
 	}
-	if v := views[len(views)-1]; v.Kind != "pick" || len(v.Options) != 2 {
+	if v := views.last(); v.Kind != "pick" || len(v.Options) != 2 {
 		t.Fatalf("the view: %+v", v)
 	}
-	gen := views[len(views)-1].Generation
+	gen := views.last().Generation
 	if _, err := r.k.CardAnswer(WhichCard, gen, "o2"); err != nil || len(calls) != 1 || calls[0] != "erin@home.example" {
 		t.Fatalf("the tap: %v %v", err, calls)
 	}
@@ -79,12 +83,12 @@ func TestAPickIsTheWhichCardAskedByHerRules(t *testing.T) {
 	if r.k.OfferWhich(offer(none)) || none.Outcome != PickNone {
 		t.Errorf("none: %+v", none)
 	}
-	if !r.k.OfferWhich(offer(nil, "a@example.org", "b@example.org")) || views[len(views)-1].Kind != "which" {
-		t.Fatalf("CONTROL: no pick: %+v", views[len(views)-1])
+	if !r.k.OfferWhich(offer(nil, "a@example.org", "b@example.org")) || views.last().Kind != "which" {
+		t.Fatalf("CONTROL: no pick: %+v", views.last())
 	}
 	q := &Pick{Channel: "by_mail", Class: "person"}
 	r.k.OfferWhich(offer(q, "erin@work.example", "erin@home.example"))
-	if _, err := r.k.CardAnswer(WhichCard, views[len(views)-1].Generation, WhichNone); err != nil || len(calls) != 1 {
+	if _, err := r.k.CardAnswer(WhichCard, views.last().Generation, WhichNone); err != nil || len(calls) != 1 {
 		t.Errorf("CONTROL: none of these: %v %v", err, calls)
 	}
 }
