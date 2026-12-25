@@ -14,10 +14,9 @@ import (
 // its guard lengthens, never shortens. CONTROL, on rules without the again unit: the test fails at the first kept
 // token (her host's map would still say it once, but nothing of it would be her rules').
 func TestAnAlertIsSaidOnceInItsSpanByHerRules(t *testing.T) {
-	r := keptRig(t, filepath.Join(t.TempDir(), "nina.db"), true)
 	var now atomic.Int64
 	now.Store(1_000_000)
-	r.k.Cfg.Now = func() float64 { return float64(now.Load()) }
+	r := keptRig(t, filepath.Join(t.TempDir(), "nina.db"), true, func(c *Config) { c.Now = func() float64 { return float64(now.Load()) } })
 	if !r.k.againRules() {
 		t.Fatal("rules.keep on, and her director keeps no alerted(..): the again unit is not in her rules")
 	}

@@ -237,15 +237,19 @@ func TestATouchedRoomReadsAsHerHomeModelHasIt(t *testing.T) {
 // cannot be about a person ("end") is not filled with one.
 func TestABareDeedIsWhatIsBeforeThem(t *testing.T) {
 	withOntology(t, ontologyDir(t))
-	r := newRig(t, tasks.All)
-	if !r.k.knows("bare(") {
-		t.Skip("the director has no attention member")
-	}
 	var now atomic.Int64
 	now.Store(1_000_000)
-	r.k.Cfg.Now = func() float64 { return float64(now.Load()) }
-	r.k.Cfg.ReadItem = func(_ context.Context, it Item) (Entry, error) {
-		return Entry{Name: "Erin Cooper", Words: "Erin Cooper: mail erin.cooper@example.net", Address: "erin.cooper@example.net"}, nil
+	rigConfig = func(c *Config) { // before her loop runs (set after, they raced with it: go test -race)
+		c.Now = func() float64 { return float64(now.Load()) }
+		c.ReadItem = func(_ context.Context, it Item) (Entry, error) {
+			return Entry{Name: "Erin Cooper", Words: "Erin Cooper: mail erin.cooper@example.net", Address: "erin.cooper@example.net"}, nil
+		}
+	}
+	t.Cleanup(func() { rigConfig = nil })
+	r := newRig(t, tasks.All)
+	rigConfig = nil
+	if !r.k.knows("bare(") {
+		t.Skip("the director has no attention member")
 	}
 	if _, ask := r.k.ItFor("tell"); !strings.Contains(ask, "nothing is before them") {
 		t.Fatalf("nothing touched: %q", ask)

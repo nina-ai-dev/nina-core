@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -260,12 +261,15 @@ func TestDoNotDisturbHoldsTheGreeting(t *testing.T) {
 // Do-not-disturb's three sources ask the same quiet: the switch, the phone, and a time span of her settings; it
 // ends when the last of them does.
 func TestDoNotDisturbByTheSwitchThePhoneAndTheTimeOfDay(t *testing.T) {
+	var at atomic.Int64                                                                  // her clock, in seconds: the test moves it while her loop reads it
+	at.Store(time.Date(2026, 12, 7, 21, 0, 0, 0, time.Local).Unix())                     // a Monday evening
+	rigConfig = func(c *Config) { c.Now = func() float64 { return float64(at.Load()) } } // before her loop runs
+	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
+	rigConfig = nil
 	if r.k.gate == nil || r.k.World == nil {
 		t.Skip("no ontology")
 	}
-	at := time.Date(2026, 12, 7, 21, 0, 0, 0, time.Local) // a Monday evening
-	r.k.Cfg.Now = func() float64 { return float64(at.Unix()) }
 	quiet := func(want bool, what string) {
 		t.Helper()
 		r.k.dndSync(false)
@@ -278,14 +282,14 @@ func TestDoNotDisturbByTheSwitchThePhoneAndTheTimeOfDay(t *testing.T) {
 		t.Fatal(done, err)
 	}
 	quiet(false, "before the span")
-	at = at.Add(90 * time.Minute) // 22:30 Monday
+	at.Add(int64((90 * time.Minute).Seconds())) // 22:30 Monday
 	quiet(true, "in the span")
 	if why := r.k.dndView()["why"]; why != "schedule Night" {
 		t.Fatalf("why: %v", why)
 	}
-	at = time.Date(2026, 12, 12, 6, 0, 0, 0, time.Local) // Saturday 06:00: Friday's night still
+	at.Store(time.Date(2026, 12, 12, 6, 0, 0, 0, time.Local).Unix()) // Saturday 06:00: Friday's night still
 	quiet(true, "the morning after a day of the span")
-	at = time.Date(2026, 12, 13, 6, 0, 0, 0, time.Local) // Sunday 06:00: Saturday is not one of its days
+	at.Store(time.Date(2026, 12, 13, 6, 0, 0, 0, time.Local).Unix()) // Sunday 06:00: Saturday is not one of its days
 	quiet(false, "the morning after a day that is not")
 	if err := r.k.DNDFrom(true, "phone"); err != nil {
 		t.Fatal(err)

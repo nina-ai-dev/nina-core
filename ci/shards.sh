@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# ci/shards.sh PKG N OUT: the tests of ONE package in N processes at once, as `go test -json` would say them.
+# ci/shards.sh PKG N OUT [FLAG...]: the tests of ONE package in N processes at once, as `go test -json` would say them;
+# each FLAG is given to the build of its test binary (CI: -race for core, so that it stays free of data races).
 #
 # A package's tests run one after another in one process, and core's 345 take seven minutes that way, most of it
 # waiting for a beat of her rules. Here the package's test binary is built once, its tests are dealt out to N
@@ -10,9 +11,10 @@
 # Needs what `go test` of the package needs (build.sh sets it: ./build.sh shards PKG N OUT).
 set -euo pipefail
 pkg=$1 n=$2 out=$3
+shift 3
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-go test -c -o "$tmp/pkg.test" "$pkg"
+go test -c "$@" -o "$tmp/pkg.test" "$pkg"
 dir=$(go list -f '{{.Dir}}' "$pkg")
 path=$(go list "$pkg")
 (cd "$dir" && "$tmp/pkg.test" -test.list '^Test') | grep '^Test' > "$tmp/names"

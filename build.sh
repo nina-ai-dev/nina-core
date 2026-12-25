@@ -5,7 +5,8 @@
 #   ./build.sh              → the test catalog's composition image (testdata/catalog/domains: nina-narratives
 #                             devices/, its sibling), checked against image.golden, and the packages compile
 #   ./build.sh test|vet [pkgs...]
-#   ./build.sh shards PKG N OUT   → PKG's tests dealt out to N processes at once, their JSON in OUT (ci/shards.sh)
+#   ./build.sh shards PKG N OUT [FLAG...] → PKG's tests dealt out to N processes at once, their JSON in OUT; each FLAG
+#                                 to the build of its test binary, -race in CI (ci/shards.sh)
 set -euo pipefail
 cd "$(dirname "$0")"
 METIS_LANG_DIR="${METIS_LANG_DIR:-$(cd .. && pwd)/perotheia-packages/metis-lang}"

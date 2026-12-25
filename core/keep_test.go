@@ -19,11 +19,17 @@ import (
 	"github.com/nina-ai-dev/nina-core/world"
 )
 
-// keptRig: a rig with her ontology's gate on the log at path, rules.keep on or off.
-func keptRig(t *testing.T, path string, on bool) *rig {
+// keptRig: a rig with her ontology's gate on the log at path, rules.keep on or off; more: a test's own settings,
+// before her loop runs.
+func keptRig(t *testing.T, path string, on bool, more ...func(*Config)) *rig {
 	t.Helper()
 	withOntology(t, ontologyDir(t))
-	rigLog, rigConfig = path, func(c *Config) { c.RulesKeep = on }
+	rigLog, rigConfig = path, func(c *Config) {
+		c.RulesKeep = on
+		for _, m := range more {
+			m(c)
+		}
+	}
 	defer func() { rigLog, rigConfig = "", nil }()
 	r := newRig(t, tasks.Mechanisms{})
 	if r.k.gate == nil {
@@ -102,7 +108,14 @@ func TestAfterACrashHerDirectorsQuestionsAreAskedAgain(t *testing.T) {
 	tellHer(t, r, "noted(begin,cooking)", "noted(end,cooking)")
 	tellHer(t, r, "noted(begin,cooking)")
 	want := r.k.keptNow()
-	again := keptRig(t, path, true) // the first never stopped: its start's kept, then its questions
+	// the first never stopped: what a crash leaves is its log as it stood (SQLite's own snapshot, no stop's), and the
+	// next start opens that alone. Opened on the same file while the first still beat, two writers of one log took
+	// one seq (UNIQUE constraint failed: events.seq, a run under the race detector)
+	crashed := filepath.Join(t.TempDir(), "crashed.db")
+	if err := r.k.Log.Backup(crashed); err != nil {
+		t.Fatal(err)
+	}
+	again := keptRig(t, crashed, true) // its start's kept, then its questions
 	row := keptRow(t, again)
 	if n, _ := row["asked"].(float64); n < 3 {
 		t.Fatalf("asked again: %v (want the three questions at least)", row)

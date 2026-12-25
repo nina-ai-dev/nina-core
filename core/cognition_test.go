@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -26,6 +27,20 @@ func liveCatalog(t *testing.T) string {
 		t.Skipf("no live workspace at %s", live)
 	}
 	rigenv.Metisc(t)
+	// one test at a time builds and opens the live workspace, across processes too: CI deals core's tests out to four
+	// (ci/shards.sh), and a build in one rewrote its image while another opened it ("member music: sidecar.json:
+	// unexpected EOF", a run under the race detector). The lock is held until the test ends.
+	if err := os.MkdirAll(filepath.Join(live, "build"), 0o755); err != nil { // its build/, which git ignores
+		t.Fatal(err)
+	}
+	lock, err := os.OpenFile(filepath.Join(live, "build", ".nina-core-test.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lock.Close() }) // closing it releases the lock
 	cmd := exec.Command(os.Getenv("METISC"), "build", ".")
 	cmd.Dir = live
 	out, err := cmd.CombinedOutput()

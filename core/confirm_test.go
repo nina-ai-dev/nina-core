@@ -319,14 +319,16 @@ func TestAnAnswerIsTakenBeforeHerRulesAreTold(t *testing.T) {
 // not count (her model's own yes) gives the question back and leaves no mark on its card: the tap that follows is
 // taken, and the card closes 'tapped' with the tap's option, not 'said' with the yes that did not count.
 func TestOneQuestionTakesOneAnswer(t *testing.T) {
+	var mu sync.Mutex
+	var views []CardView
+	rigConfig = func(c *Config) { c.OnCard = func(v CardView) { mu.Lock(); views = append(views, v); mu.Unlock() } } // before her loop runs
+	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
+	rigConfig = nil
 	if r.k.gate == nil {
 		t.Skip("no ontology")
 	}
-	var mu sync.Mutex
 	answers := map[string][]string{}
-	var views []CardView
-	r.k.Cfg.OnCard = func(v CardView) { mu.Lock(); views = append(views, v); mu.Unlock() }
 	hold := func(id string) *asking {
 		t.Helper()
 		st := r.k.HoldForConfirmation(Held{ID: id, Demander: "provider", Plugin: "google", Tool: "google_doc_share", Deed: "publish", Class: "record",
