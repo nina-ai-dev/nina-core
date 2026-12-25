@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -67,5 +69,68 @@ func TestHerLogsHistoryIsBoundedAndHerStateNever(t *testing.T) {
 	// CONTROL: no bound given, nothing goes
 	if n, err := k.BoundLog(0, 0); n != 0 || err != nil {
 		t.Errorf("CONTROL: no bound given: %d deleted, %v", n, err)
+	}
+}
+
+// BOUNDED HARD AND STARTED AGAIN, SHE IS WHAT SHE WAS (ivx-controller, 25 December 2026: "a core with something in
+// every state stream, bounded hard, restarted: she is what she was"). Something in her state, and of each kind MORE
+// THAN ONE ROW (the bound keeps the newest row of a kind even where it is let loose: one row a kind would show
+// nothing): two countdowns set (her timers, and the calls of them: her habits), a setting changed twice (what deserves
+// her attention). Then every row of her history but the newest of each kind is bounded away, and her core is started
+// again on the same log: both countdowns carry on, the setting holds as last changed, the calls are there for her
+// habits. The state's streams have every row they had; and the history did go (or the test bounded nothing).
+func TestBoundedHardAndStartedAgainSheIsWhatSheWas(t *testing.T) {
+	r := newRig(t, tasks.All)
+	homeCall(t, r.k, "home_timers", map[string]any{"intent": "SET", "minutes": 30, "subject": "the oven"})
+	homeCall(t, r.k, "home_timers", map[string]any{"intent": "SET", "minutes": 10, "subject": "the eggs"})
+	for _, weights := range []string{`{"place touched": 0.5}`, `{"place touched": 0}`} {
+		if _, err := r.k.Action("attention", weights); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.stop()
+	time.Sleep(300 * time.Millisecond)
+	state := map[string]int{}
+	for _, s := range []string{"timers", "settings", "call"} {
+		if state[s] = streamRows(r.k, s); state[s] < 2 {
+			t.Fatalf("%d rows in her state's stream %q before the bound: the test would show nothing", state[s], s)
+		}
+	}
+	history := 0
+	for _, s := range HistoryStreams {
+		history += streamRows(r.k, s)
+	}
+	n, err := r.k.BoundLog(time.Millisecond, 1) // older than a millisecond, and beyond the newest one: all that may go
+	if err != nil || n == 0 || int(n) >= history {
+		t.Fatalf("bounded hard: %d deleted of %d rows of history, %v; want most of them, and the newest of each kind left", n, history, err)
+	}
+	for s, was := range state {
+		if got := streamRows(r.k, s); got != was {
+			t.Errorf("her state's stream %q has %d rows of %d after the bound", s, got, was)
+		}
+	}
+
+	root, _ := filepath.Abs("../testdata/catalog")
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	k, err := Open(ctx, withHome(Config{Log: r.k.Log, Root: root, Metisc: os.Getenv("METISC"), Composed: true, Device: device{&r.k}, Code: "test"}))
+	if err != nil {
+		t.Fatalf("her core does not start on her bounded log: %v", err)
+	}
+	v := &voice{}
+	k.SetVoice(v)
+	go k.Run(ctx, 100*time.Millisecond)
+	waitHeard(t, v, "the oven (in 30 min) carries on after a restart")
+	if set := strings.Join(k.Timers.Set(), "; "); len(k.Timers.Set()) != 2 || !strings.Contains(set, "the oven") || !strings.Contains(set, "the eggs") {
+		t.Errorf("her timers after the bound and the restart: %s; want the oven's and the eggs'", set)
+	}
+	k.loadSettings(ctx)
+	if prefs := k.attendPrefs.Load(); prefs == nil || len(*prefs) != 1 {
+		t.Errorf("her setting after the bound and the restart: %v, want the one weight she was given", prefs)
+	} else if w, ok := (*prefs)["place touched"]; !ok || w != 0 {
+		t.Errorf("her setting after the bound and the restart: %v", *prefs)
+	}
+	if !k.calledSince(loopRoute{plugin: "timers", verb: "SET"}, 0) {
+		t.Error("the call of the countdown is not there for her habits after the bound and the restart")
 	}
 }
