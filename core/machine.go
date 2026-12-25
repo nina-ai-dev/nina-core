@@ -49,8 +49,10 @@ func (k *Core) overheated() {
 	if s, ok := k.World.Self(); ok {
 		c, limit, _ = s.Machine()
 	}
+	say := func() { k.sayOverheating(c, limit) }
 	said := false
 	if g := k.gate; g != nil {
+		k.oweSay("overheating", say) // her word waits before she tells (latesay.go)
 		var out []string
 		var err error
 		tell := func() { out, err = g.L.Tell(ontolink.Frame{}, "arose(overheating,here)") }
@@ -58,6 +60,9 @@ func (k *Core) overheated() {
 			k.Home.Hold(tell) // checkpoint ran beside this question: concurrent map iteration and map write)
 		} else {
 			tell()
+		}
+		if err != nil || len(out) > 0 {
+			k.unoweSay("overheating") // answered: hers to say below, or not at all
 		}
 		if err != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "core", "overheating", err.Error())
@@ -69,6 +74,11 @@ func (k *Core) overheated() {
 	if !said {
 		return
 	}
+	say()
+}
+
+// sayOverheating: her word that the machine she runs on is past its limit.
+func (k *Core) sayOverheating(c, limit float64) {
 	k.View.Say("machine", "urgent", "The machine you run on is at "+strconv.FormatFloat(c, 'f', 0, 64)+" °C, past its limit of "+
 		strconv.FormatFloat(limit, 'f', 0, 64)+" °C. Tell the people around now, in a sentence or two: it may slow down or be "+
 		"shut down; ask someone to give it air (open its cupboard or a window, check that nothing covers it).",

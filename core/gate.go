@@ -84,7 +84,10 @@ func (k *Core) gateOf(d metishome.DirectorImage) (metishome.DirectorGate, error)
 			k.loopHerOwn(c.To, v) // her link carried a proposal of hers out (core/loop.go)
 		}
 		if c.From == "director" {
-			k.loopDone(c.What) // a deed let go: her idea for it is open no longer (core/loop.go)
+			k.loopDone(c.What)                        // a deed let go: her idea for it is open no longer (core/loop.go)
+			if strings.HasSuffix(c.Cause, toldLate) { // a word of hers that waited for this answer (latesay.go)
+				go k.lateSaid([]string{c.What})
+			}
 		}
 	}
 	// what a person had done, for a withdrawal to take back after she starts again as it would have before (ontolink

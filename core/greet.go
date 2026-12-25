@@ -77,7 +77,7 @@ func (k *Core) emptyAtStart(ctx context.Context) float64 {
 // her context's line of a room are untouched, and no remark follows to somebody who stays (it asks who is still
 // there, which only Presence tells). Her log's row of it says whether she spoke and not for how long the place was
 // empty: that length is the host's reading (a car's seats: nothing of them is for a log). → whether she was given
-// the occasion to say.
+// the occasion to say at once (her director busy: its late answer may still give it to her, latesay.go).
 func (k *Core) Arrived(emptySince float64) bool { return k.greeted(emptySince, false) }
 
 // greet: somebody arrived; the place was empty since EMPTY (the world's time; 0: not known).
@@ -90,7 +90,16 @@ func (k *Core) greeted(empty float64, howLong bool) bool {
 	if g == nil || after <= 0 || empty == 0 || k.Cfg.Now()-empty < after.Seconds() {
 		return false
 	}
+	// her word waits before she tells (latesay.go): a busy director answers nothing now, and its late answer may
+	// come at once
+	k.oweSay("arrival", func() {
+		k.Log.Append(k.Cfg.Now(), "presence", "greeting", "", "", map[string]any{"said": true, "late": true}, 1)
+		k.sayGreeting()
+	})
 	out, err := k.tellHeld(g, "arose(arrival,here)") // never inside a beat: Presence is the radar's and an action's
+	if err != nil || len(out) > 0 {
+		k.unoweSay("arrival") // answered: hers to say below, or not at all
+	}
 	if err != nil {
 		k.Log.Diagnostic(k.Cfg.Now(), "core", "greet", err.Error())
 		return false
@@ -101,15 +110,23 @@ func (k *Core) greeted(empty float64, howLong bool) bool {
 		k.lingerAfter(k.Cfg.Now())
 		row["empty_for"] = k.Cfg.Now() - empty
 	}
+	if len(out) == 0 { // her director was busy: its late answer may still give her the word
+		row["owed"] = true
+	}
 	k.Log.Append(k.Cfg.Now(), "presence", "greeting", "", "", row, 1)
 	if !said {
 		return false
 	}
+	k.sayGreeting()
+	return true
+}
+
+// sayGreeting: her greeting, given to her to say in her own words.
+func (k *Core) sayGreeting() {
 	// said while she sleeps (fsttm-live's +asleep mark: the microphone stays as it is, she sleeps again after): the
 	// person came in, not near, and nothing of them goes to the cloud for a greeting
 	k.View.Say("presence", "important+asleep", "Somebody has just come in after the place was empty for a while. Greet them in a few words of your own, "+
 		"fitting the time of day; you do not know who it is, so use no name unless they say it. Ask nothing of them.", nothingLost)
-	return true
 }
 
 // Small talk: somebody who came in is still here a while later (Cfg.SmallTalkAfter) and nobody has spoken: another

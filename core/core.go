@@ -247,6 +247,7 @@ type Core struct {
 	loop      loopState  // what was lifted from language and stands, and her own ideas (core/loop.go)
 	planMu    sync.Mutex // one search at a time: the sandbox is one program
 	owed      sync.Map   // card domain → the verb its last call for a while owes (core/owed.go)
+	owedSays  lateSays   // her words for occasions her director was too busy to judge at once (core/latesay.go)
 	strainState
 	// SetupView: her guided setup as her screens show it (the settings event's setup; nil: none)
 	SetupView func() map[string]any

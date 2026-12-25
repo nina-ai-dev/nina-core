@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/persona"
 	"github.com/nina-ai-dev/nina-core/tasks"
@@ -67,6 +69,11 @@ func TestAnArrivalToldByAHostIsHerGreetingAndNothingElse(t *testing.T) {
 	}
 	if !r.k.Arrived(hourAgo()) || greetings() != 1 {
 		t.Fatalf("on, lively, empty for an hour: %d greetings\n%v", greetings(), r.v.notes)
+	}
+	// answered in time, her word waits for no late answer: one that crossed later would say it a second time
+	r.k.gate.L.Log(ontolink.Crossing{From: "director", To: "link", What: "say_now(arrival)", Cause: "the world (told late)"})
+	if greetings() != 1 {
+		t.Fatalf("a greeting said in time was said again on a late answer: %d", greetings())
 	}
 	// nothing else of Presence
 	time.Sleep(300 * time.Millisecond) // past the remark's time
