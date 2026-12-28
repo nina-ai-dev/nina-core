@@ -99,7 +99,7 @@ func TestTheRegistry(t *testing.T) {
 	}
 }
 
-// The assembled stand-ins (PERSONA_BUNDLES: their folder, e.g. ~/repo/r4t/personas-research/bundles) all load: each
+// The assembled stand-ins (PERSONA_BUNDLES: their folder, e.g. ~/repo/nina-ai-dev/personas-research/bundles) all load: each
 // with its face, its voices and its wake word.
 func TestTheAssembledBundles(t *testing.T) {
 	root := os.Getenv("PERSONA_BUNDLES")
