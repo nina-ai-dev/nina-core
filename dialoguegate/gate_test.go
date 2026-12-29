@@ -94,9 +94,13 @@ func TestAQuoteNotSaidIsRejected(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("attended", tool(calls))
 	turn(g, "u1", "It's warm in here.", false)
-	call(g, f, map[string]any{"card": "music", "intent": "play", "act": "request", "evidence": "play some jazz"})
+	r := call(g, f, map[string]any{"card": "music", "intent": "play", "act": "request", "evidence": "play some jazz"})
 	if last(s) != Rejected || *calls != 0 {
 		t.Fatalf("%v calls=%d", s.verdicts, *calls)
+	}
+	// she says why, in plain words (the car, 2026-12-29: refused, she said only "I cannot turn that on right now")
+	if text, _ := r["text"].(string); !strings.Contains(text, "I didn't hear you ask for that") {
+		t.Fatalf("the refusal does not have her say why: %q", text)
 	}
 }
 

@@ -609,10 +609,11 @@ func (g *Gate) withReads(p Proposal, r map[string]any) map[string]any {
 
 func refusal(v Verdict) map[string]any {
 	text := map[string]string{
-		"no person's turn":  "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.",
-		"no act":            "Say what the person's turn was (act): request, question, supposition, condition, withdrawal, report, farewell or statement. A wish (I would like, I want it warmer) is a request. Call it again with everything else as it was.",
-		"not what was said": "The person did not ask for this: their words were about something else. Do not do it; ask if unsure.",
-		"their answer":      "That was their answer to your question: nothing else was asked, and this call did nothing. Call nothing for it; say only what became of their answer, as the result's answer says.",
+		"no person's turn": "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.",
+		"no act":           "Say what the person's turn was (act): request, question, supposition, condition, withdrawal, report, farewell or statement. A wish (I would like, I want it warmer) is a request. Call it again with everything else as it was.",
+		"not what was said": "The person did not ask for this: their words were about something else. Do not do it. " +
+			"Tell them why in a few plain words (I didn't hear you ask for that), and ask if unsure.",
+		"their answer": "That was their answer to your question: nothing else was asked, and this call did nothing. Call nothing for it; say only what became of their answer, as the result's answer says.",
 		SaidToOther: "Not yours: the person said it to someone else, not to you. Call nothing for it, and say nothing of " +
 			"it unless they turn to you.",
 	}[v.Reason]
