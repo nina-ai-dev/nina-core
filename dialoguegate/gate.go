@@ -192,6 +192,17 @@ func (g *Gate) Observe(e map[string]any) {
 		if id == "" {
 			return
 		}
+		// her engine's own follow-up ("You called a tool but said nothing", fsttm-live's ToolSilent and silent_reply)
+		// goes on with the person's turn it names: no person spoke, so its calls are that turn's, judged on its words,
+		// with what it has already allowed (the same words for two deeds, a call made once, what is owed) as it stands.
+		// The ll SITL, 2026-12-29, ll-three-wishes: as a turn of its own with no words, the third wish of "Open the
+		// passenger's window, play some jazz and make it warmer" was refused, "not what was said". Only the current turn
+		// is continued: after the person has spoken again, a follow-up naming the older turn inherits nothing.
+		if c := e["continues"]; c != nil && g.cur != nil && !g.cur.Note && g.cur.Live == str(c) {
+			g.cur.Live = id // her replies and calls now come under the follow-up's id
+			g.turnedCond().Broadcast()
+			return
+		}
 		g.n++
 		t := &Turn{ID: fmt.Sprintf("%d.%s", g.n, id), Live: id, Words: str(e["text"]), At: g.now()}
 		if n, _ := e["note"].(bool); n {
