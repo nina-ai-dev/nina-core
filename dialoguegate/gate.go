@@ -58,6 +58,7 @@ type Turn struct {
 	// refused with it, so her voice says it and never guesses (F7: a yes that did not count, said as "removed")
 	Became  string `json:"became,omitempty"`
 	repairs int    // the calls of this turn sent back to be put right (Gate.sentBack)
+	owed    bool   // a person's turn that no call has answered yet (owed.go)
 }
 
 // AnswerField: a spent turn's refused call carries what became of the answer (Turn.Became).
@@ -140,11 +141,15 @@ type Gate struct {
 	quote   map[string][]*hold
 	choices choiceBook
 	n       int // the turns seen
+	// deeds: her deeds by their tools' names, and what is declared of each (Wrap, Declare); wordsAlone: the person's
+	// turns that named one and were answered by words alone (owed.go)
+	deeds      map[string]*declared
+	wordsAlone int
 }
 
 // New: a gate in shadow mode unless enforce.
 func New(enforce bool, rec Recorder) *Gate {
-	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, answers: map[string]string{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string][]*hold{}}
+	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, answers: map[string]string{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string][]*hold{}, deeds: map[string]*declared{}}
 }
 
 func (g *Gate) now() float64 {
@@ -170,6 +175,7 @@ func (g *Gate) Spend(became string) bool {
 		return false
 	}
 	g.cur.Spent, g.cur.Became = true, became
+	g.cur.owed = false // the turn is that answer: it is owed nothing else
 	g.turnedCond().Broadcast()
 	g.rec("spent", g.cur.ID, map[string]any{"words": g.cur.Words})
 	return true
@@ -191,6 +197,7 @@ func (g *Gate) Observe(e map[string]any) {
 		if n, _ := e["note"].(bool); n {
 			t.Note = true
 		}
+		t.owed = !t.Note
 		if c := str(e["context"]); c != "" {
 			t.Heard = c
 		}
@@ -213,6 +220,13 @@ func (g *Gate) Observe(e map[string]any) {
 	case "reply_done": // heard only once a renderer says it reached the person (delivered)
 		if len(g.choices.pending) > 0 {
 			g.choices.reply = str(e["said"])
+		}
+		if strings.TrimSpace(str(e["said"])) != "" { // said already: counted, and nothing is asked (owed.go)
+			g.alone(g.cur, false)
+		}
+	case "tool": // a call of her voice's, the gate's or not: the turn was taken to her tools
+		if g.cur != nil {
+			g.cur.owed = false
 		}
 	case "delivered": // a renderer showed her reply to the person (her voice played it, a screen drew it)
 		g.choices.reached(str(e["said"]))
@@ -346,8 +360,10 @@ func RecordToolVerdict(ctx context.Context, check, outcome, reason string, enfor
 // Wrap puts the gate in front of a voice tool that asks the home for something. The
 // interpreter's evidence and also arguments are the gate's; the rest goes to the tool.
 func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
+	g.isDeed(name)
 	return func(ctx context.Context, args map[string]any) map[string]any {
 		t := g.current()
+		g.spend(t)
 		p := Proposal{Kind: "request", Tool: name, Args: map[string]any{}}
 		for k, v := range args {
 			switch k {
@@ -439,6 +455,11 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 // the person or to everyone, and passes; none named: as before. The argument is the gate's; the rest goes to the tool.
 func (g *Gate) Addressed(name string, fn ToolFunc) ToolFunc {
 	return func(ctx context.Context, args map[string]any) map[string]any {
+		g.mu.Lock()
+		if g.cur != nil { // a read is a call too: the turn was taken to her tools (owed.go)
+			g.cur.owed = false
+		}
+		g.mu.Unlock()
 		to, named := args[SaidTo]
 		if named {
 			args = maps.Clone(args)

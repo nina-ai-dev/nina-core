@@ -217,6 +217,7 @@ func (g *Gate) Choose(submit func(metishome.ChoiceAnswer) (string, error)) ToolF
 func (g *Gate) choose(hand func(metishome.ChoiceAnswer) (string, error), shadow bool) ToolFunc {
 	return func(_ context.Context, args map[string]any) map[string]any {
 		t := g.current()
+		g.spend(t)
 		p := Proposal{Kind: "answer", Tool: "choose", Card: str(args["card"]),
 			Generation: str(args["generation"]), Option: str(args["option"]),
 			Evidence: str(args["evidence"]), Also: strs(args["also"]), Tick: str(args["tick"])}
