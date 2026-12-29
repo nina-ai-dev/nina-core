@@ -318,6 +318,10 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	if _, seen := g.once[k]; seen {
 		return Verdict{Duplicate, "already submitted in this turn"}
 	}
+	// 4c. The same deed again, for a thing the words do not name where the first call's thing was named (holds.go)
+	if deedful && g.sameAgain(q, t, p, mine) != nil {
+		return Verdict{Clarify, twoDeeds + mine.deed + againUnsaid}
+	}
 	reason := ""
 	if deedful {
 		for _, h := range g.quote[q] {
@@ -415,7 +419,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		if res != nil && (res["status"] == refused || ToRepair(str(res["text"]))) {
 			g.release(p)
 		}
-		g.landed(p)
+		g.landed(p, res)
 		res = g.sentBack(t, res)
 		if name == "delegate" && t != nil && !t.Note {
 			if id := str(res["task"]); id != "" {
@@ -579,7 +583,11 @@ func (g *Gate) holdFor(ctx context.Context, t *Turn, p Proposal) bool {
 		return false
 	}
 	g.mu.Lock()
-	h := g.heldBy(quoteOfCall(p), holdOf(t, p))
+	q, mine := quoteOfCall(p), holdOf(t, p)
+	h := g.heldBy(q, mine)
+	if h == nil {
+		h = g.sameAgain(q, t, p, mine)
+	}
 	back := h == nil || h.back
 	g.mu.Unlock()
 	if back {
@@ -600,14 +608,16 @@ func (g *Gate) holdFor(ctx context.Context, t *Turn, p Proposal) bool {
 	return false
 }
 
-// landed: p's call came back; a call waiting on its words goes on (holdFor): the words still its deed's (done), or
-// free (refused, release).
-func (g *Gate) landed(p Proposal) {
+// landed: p's call came back with res (nil: not told); a call waiting on its words goes on (holdFor): the words still
+// its deed's (done), or free (refused, release). One that failed otherwise keeps its words and is known to have failed:
+// the same deed may be asked again put otherwise (sameAgain).
+func (g *Gate) landed(p Proposal, res map[string]any) {
 	q, k := quoteOfCall(p), onceKey(p)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, h := range g.quote[q] {
 		if h.key == k {
+			h.failed = res != nil && (metishome.Outcome{Status: str(res["status"])}).Failed()
 			h.come()
 		}
 	}

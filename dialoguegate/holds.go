@@ -23,6 +23,25 @@ type hold struct {
 	from, to  int           // its stretch, as positions in the turn's words; from < 0: none, it holds its quote whole
 	fly       chan struct{} // open while its call runs
 	back      bool          // its call came back
+	failed    bool          // … and did not happen (an error, a failure), though it keeps its words
+	args      map[string]value
+}
+
+// value: an argument's value as the call was judged with it (its tool may change the arguments it is given): its
+// text, and its words.
+type value struct {
+	text  string
+	words map[string]bool
+}
+
+func valuesOf(args map[string]any) map[string]value {
+	out := make(map[string]value, len(args))
+	for k, v := range args {
+		ws := map[string]bool{}
+		valueWords(v, ws)
+		out[k] = value{str(v), ws}
+	}
+	return out
 }
 
 // come: the hold's call came back.
@@ -40,7 +59,7 @@ func (h *hold) apart(o *hold) bool {
 
 // holdOf: what p would hold of its turn's words.
 func holdOf(t *Turn, p Proposal) *hold {
-	h := &hold{key: onceKey(p), deed: deed(p), from: -1, to: -1, fly: make(chan struct{})}
+	h := &hold{key: onceKey(p), deed: deed(p), from: -1, to: -1, fly: make(chan struct{}), args: valuesOf(p.Args)}
 	if t != nil {
 		h.from, h.to = stretch(tokens(t.Words), p)
 	}
@@ -129,4 +148,59 @@ func valueWords(v any, set map[string]bool) {
 			set[w] = true
 		}
 	}
+}
+
+// againUnsaid ends the reason of a call refused as the same deed again for a thing that was not said (4c).
+const againUnsaid = ", and again for what they did not say"
+
+// sameAgain (4c): the hold of the same deed that refuses p: a call of it that did not fail, from which p differs in
+// one argument alone, where that call's value was in the person's words and p's is not (g.mu held). nil: none.
+//
+// Two calls of one tool, card and intent are the same deed to 4b, whatever their arguments, so that a call put right
+// may follow one that failed. Where one tool does a deed to any of many things, a second thing then rode on the first
+// one's words: "Open the window." quoted for the window, and again for the trunk (the car's cabin_open). The word that
+// filled the argument is spent: the same argument filled again, with something the words do not hold, was not asked.
+// Passing as before: a retry after a failure; two things both said ("the window and the trunk"); several where none
+// was said (the lights of each room on "lights on"); calls that differ in more (a statement and a wish told to
+// consider, rules-run-on finding 6).
+func (g *Gate) sameAgain(q string, t *Turn, p Proposal, mine *hold) *hold {
+	if t == nil || p.Kind != "request" {
+		return nil
+	}
+	said := map[string]bool{} // the quote's words as the person said them
+	quoted := map[string]bool{}
+	for _, x := range tokens(p.Evidence) {
+		quoted[x] = true
+	}
+	for _, x := range tokens(t.Words) {
+		said[x] = quoted[x]
+	}
+	theirs := func(v value) bool { // is one of the value's words the person's?
+		for w := range v.words {
+			if said[w] {
+				return true
+			}
+		}
+		return false
+	}
+	for _, h := range g.quote[q] {
+		if h.deed != mine.deed || h.failed || h.key == mine.key {
+			continue
+		}
+		differs, n := "", 0
+		for k, v := range h.args {
+			if v.text != mine.args[k].text {
+				differs, n = k, n+1
+			}
+		}
+		for k := range mine.args {
+			if _, both := h.args[k]; !both {
+				differs, n = k, n+1
+			}
+		}
+		if was, is := h.args[differs], mine.args[differs]; n == 1 && theirs(was) && len(is.words) > 0 && !theirs(is) {
+			return h
+		}
+	}
+	return nil
 }
