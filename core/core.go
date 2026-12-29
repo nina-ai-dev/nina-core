@@ -1946,6 +1946,13 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		if q := k.unplacedText(tool, args, o.Unplaced); q != "" { // what was not placed goes with it, for her own deeds' callers
 			return metishome.Outcome{Status: "refused", Text: q, Unplaced: o.Unplaced}
 		}
+		// A call without an intent did nothing and is hers to put right, as a package's is (callPackage): refused with
+		// the repair, so she calls again and its words are free for that call (SITL, 2026-12-29: home_timers without
+		// intent came back "I couldn't complete that request."; her call with intent SET was then refused "the same
+		// words for two deeds").
+		if argText(args, "intent") == "" {
+			return metishome.Outcome{Status: "refused", Text: dialoguegate.Repair("the call needs an intent")}
+		}
 		// The runtime uses this status for protocol and mapper errors. The
 		// authored domain refusals and provider outcomes carry their own text.
 		return metishome.Outcome{Status: o.Status, Text: display.Failed}

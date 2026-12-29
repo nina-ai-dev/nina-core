@@ -1486,8 +1486,8 @@ func TestACardOfOneIntentTakesIt(t *testing.T) {
 	if o := r.k.Call(ctx, "home_escalate", map[string]any{"goal": "stop following the test feed"}); o.Status != "done" {
 		t.Fatalf("a goal with no intent: %+v", o)
 	}
-	if o := r.k.Call(ctx, "home_agenda", map[string]any{"summary": "Milk"}); o.Status != "error" || !strings.Contains(o.Text, "") {
-		t.Fatalf("CONTROL: the agenda with no intent: %+v", o)
+	if o := r.k.Call(ctx, "home_agenda", map[string]any{"summary": "Milk"}); o.Status != "refused" || !dialoguegate.ToRepair(o.Text) {
+		t.Fatalf("CONTROL: the agenda with no intent is sent back to be put right, not guessed: %+v", o)
 	}
 	if got := r.k.soleIntent("home_agenda", map[string]any{"summary": "Milk"}); got["intent"] != nil {
 		t.Fatalf("CONTROL: an intent guessed for the agenda: %v", got)

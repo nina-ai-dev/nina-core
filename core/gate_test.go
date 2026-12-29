@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"github.com/nina-ai-dev/nina-core/habits"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/music"
@@ -245,5 +246,21 @@ func TestAReadIsNoHabit(t *testing.T) {
 	}
 	if got := again(); len(got) != 1 || !strings.Contains(got[0], "home_music") {
 		t.Errorf("repeated: %v, want the music", got)
+	}
+}
+
+// A home call without an intent did nothing and is hers to put right: refused with the repair, never the person's
+// "I couldn't complete that request." (SITL, 2026-12-29: home_timers without intent; her call with intent SET was then
+// refused "the same words for two deeds", for the error kept the words). CONTROL: a call with an intent is carried.
+func TestAHomeCallWithoutAnIntentIsSentBackToBePutRight(t *testing.T) {
+	withOntology(t, "")
+	r := newRig(t, tasks.Mechanisms{})
+	defer r.stop()
+	o := r.k.Call(context.Background(), "home_timers", map[string]any{"minutes": 10, "subject": "tea"})
+	if o.Status != "refused" || !dialoguegate.ToRepair(o.Text) || !strings.Contains(o.Text, "intent") {
+		t.Fatalf("a call without an intent: %+v", o)
+	}
+	if o := r.k.Call(context.Background(), "home_timers", map[string]any{"intent": "SET", "minutes": 10, "subject": "tea"}); o.Status != "done" {
+		t.Fatalf("CONTROL: the call with its intent: %+v", o)
 	}
 }
