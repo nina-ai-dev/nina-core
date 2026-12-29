@@ -80,6 +80,7 @@ func (k *Core) OpenDirector(c DirectorConfig) error {
 		}
 	}
 	k.gate, k.own = g, &ownDirector{m: m}
+	attendCore.Store(k) // w_attend prices from this core's weights, as with a home's rules (attention.go)
 	return nil
 }
 

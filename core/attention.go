@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -102,14 +103,45 @@ type pointing struct {
 	n     int
 	entry *Entry
 	at    float64 // when it was drawn
-	how   string  // how it was drawn (touched, rang)
+	how   string  // how it was drawn (touched, rang, shown)
+	via   string
 	until float64
 	told  map[string]float64 // id → when she last told of it (anew: not a moment ago)
+	// beside: what waits beside what is before them (the rules' beside, and what a press or a page took the place of),
+	// the newest last: the first of them that is still there comes back when what is before them is over (Over)
+	beside []waiting
+	// drawing: one thing is drawn at a time while a press or a page is weighed (decided)
+	drawing sync.Mutex
+	decided atomic.Pointer[string]
 }
+
+// waiting is a thing that waits beside, as it was drawn.
+type waiting struct {
+	entry     Entry
+	how, via  string
+	at, until float64
+}
+
+// besideMost: how many things wait beside at most; the oldest is let go.
+const besideMost = 4
 
 // Point: a person at one of her screens touched an item (via: where the touch came from, ViaRoom for her screens). →
 // the entry as read again, or why nothing was put before them.
 func (k *Core) Point(ctx context.Context, it Item, via string) (Entry, error) {
+	e, err := k.readAgain(ctx, it, via)
+	if err != nil {
+		return Entry{}, err
+	}
+	// awake first: what her rules tell of it is said to her awake, not dropped as said to her asleep
+	if k.Cfg.Heed != nil {
+		k.Cfg.Heed()
+	}
+	k.attendTo(e, "touched", via)
+	return e, nil
+}
+
+// readAgain: the item as its provider has it now, and never as a card said it.
+func (k *Core) readAgain(ctx context.Context, it Item, via string) (Entry, error) {
 	if k.Cfg.ReadItem == nil {
 		return Entry{}, fmt.Errorf("nothing here reads what was touched")
 	}
@@ -122,33 +154,137 @@ func (k *Core) Point(ctx context.Context, it Item, via string) (Entry, error) {
 		return Entry{}, err
 	}
 	e.Item = it // what was touched, whatever the reader filled in
-	// awake first: what her rules tell of it is said to her awake, not dropped as said to her asleep
-	if k.Cfg.Heed != nil {
-		k.Cfg.Heed()
-	}
-	k.attendTo(e, "touched", via)
 	return e, nil
+}
+
+// Press: a person pressed an ACTION of an item (an intent: an action on a subject, in one press). The press names its
+// subject, so nothing before them may take its place: it is touched, and in the contest with what was before them its
+// weight is all (w_attend is a weighted draw: no weight under that makes it certain). What it takes the place of
+// waits beside, a ringing timer too, and comes back when the pressed thing is over. The deed itself is the caller's:
+// it is not bare (ItFor is not asked), and what it may do is her rules' and her gate's as for any request.
+func (k *Core) Press(ctx context.Context, it Item, via string) (Entry, error) {
+	e, err := k.readAgain(ctx, it, via)
+	if err != nil {
+		return Entry{}, err
+	}
+	if !k.attendSurely(e, "touched", via) {
+		return Entry{}, fmt.Errorf("her rules did not put it before them")
+	}
+	return e, nil
+}
+
+// Shown: a page a person opened stands in front of them, showing this item: it is what is before them for as long as
+// the page is there (Over ends it), with no word of hers. It takes the place of what they touched, or saw, before;
+// what rang by itself is weighed against it as ever.
+func (k *Core) Shown(ctx context.Context, it Item, via string) (Entry, error) {
+	e, err := k.readAgain(ctx, it, via)
+	if err != nil {
+		return Entry{}, err
+	}
+	k.endGone()
+	k.pointing.mu.Lock()
+	rang := k.pointing.entry != nil && k.pointing.how == "rang" && k.Cfg.Now() <= k.pointing.until
+	k.pointing.mu.Unlock()
+	if rang {
+		k.attendTo(e, "shown", via)
+	} else {
+		k.attendSurely(e, "shown", via)
+	}
+	return e, nil
+}
+
+// Over: whatever of this skill is before them, or waits beside, is over (its page was closed; what was asked of it is
+// done). What waited beside comes back, if it is still there and its time is not over.
+func (k *Core) Over(skill string) {
+	k.pointing.mu.Lock()
+	k.pointing.beside = slices.DeleteFunc(k.pointing.beside, func(w waiting) bool { return w.entry.Skill == skill })
+	mine := k.pointing.entry != nil && k.pointing.entry.Skill == skill
+	n := k.pointing.n
+	k.pointing.mu.Unlock()
+	if mine {
+		k.endPointing(n)
+		k.comeBack()
+	}
+}
+
+// comeBack: with nothing before them, the newest of what waits beside is before them again, as it was drawn.
+func (k *Core) comeBack() {
+	for {
+		k.pointing.mu.Lock()
+		last := len(k.pointing.beside) - 1
+		if k.pointing.entry != nil || last < 0 {
+			k.pointing.mu.Unlock()
+			return
+		}
+		w := k.pointing.beside[last]
+		k.pointing.beside = k.pointing.beside[:last]
+		k.pointing.mu.Unlock()
+		if k.Cfg.Now() > w.until || !k.stillThere(w.entry) {
+			continue
+		}
+		k.gestureLog("back", w.entry.Item, w.via, w.how)
+		if k.attend(w.entry, w.how, w.via, false) && w.how != "shown" { // since when: as it was
+			k.pointing.mu.Lock()
+			if e := k.pointing.entry; e != nil && e.Item == w.entry.Item {
+				k.pointing.at, k.pointing.until = w.at, w.until
+			}
+			k.pointing.mu.Unlock()
+		}
+		return
+	}
+}
+
+// wait keeps a thing beside, with mu held: one of the same item and draw is that one, anew.
+func (p *pointing) wait(w waiting) {
+	p.beside = slices.DeleteFunc(p.beside, func(o waiting) bool { return o.entry.Item == w.entry.Item && o.how == w.how })
+	if p.beside = append(p.beside, w); len(p.beside) > besideMost {
+		p.beside = p.beside[1:]
+	}
+}
+
+// attendSurely: attendTo with the weight of the thing drawn 1 and of every other 0, for this one contest.
+func (k *Core) attendSurely(e Entry, how, via string) bool {
+	k.pointing.drawing.Lock()
+	defer k.pointing.drawing.Unlock()
+	key := e.Class + " " + how
+	k.pointing.decided.Store(&key)
+	defer k.pointing.decided.Store(nil)
+	return k.attendTo(e, how, via)
 }
 
 // attendTo: a thing drawn to their attention (how: touched, rang; via: by whom or what), as her rules say: before
 // them now (false: it waits beside what is), the voice's and her task's context, and told of when it has levels.
-func (k *Core) attendTo(e Entry, how, via string) bool {
+func (k *Core) attendTo(e Entry, how, via string) bool { return k.attend(e, how, via, true) }
+
+// attend is attendTo; mayTell false: a thing that comes back is not told of again.
+func (k *Core) attend(e Entry, how, via string, mayTell bool) bool {
 	k.endGone()
 	it := e.Item
 	now := k.Cfg.Now()
+	until := now + pointingFor
+	if how == "shown" { // a page is before them for as long as it is in front (Over)
+		until = math.Inf(1)
+	}
 	attend, tell := k.drawnTo(e, how)
+	tell = tell && mayTell
 	if !attend { // her rules keep what is before them (what rang): this one waits beside it
 		k.gestureLog("beside", it, via, e.Name)
+		k.pointing.mu.Lock()
+		k.pointing.wait(waiting{e, how, via, now, until})
+		k.pointing.mu.Unlock()
 		return false
 	}
 	k.pointing.mu.Lock()
 	k.pointing.n++
 	n := k.pointing.n
-	k.pointing.entry, k.pointing.at, k.pointing.how, k.pointing.until = &e, now, how, now+pointingFor
+	if p := k.pointing.entry; p != nil && now <= k.pointing.until && (p.Item != it || k.pointing.how != how) {
+		k.pointing.wait(waiting{*p, k.pointing.how, k.pointing.via, k.pointing.at, k.pointing.until})
+	}
+	k.pointing.entry, k.pointing.at, k.pointing.how, k.pointing.via, k.pointing.until = &e, now, how, via, until
 	k.pointing.mu.Unlock()
 	if k.World != nil {
 		ev := sw.Event{At: now, Kind: "tell", Person: drawer(how, via), ID: Attention, Var: "before",
-			Value: it.Class + " " + it.Skill + ":" + it.ID, Until: now + pointingFor}
+			Value: it.Class + " " + it.Skill + ":" + it.ID, Until: now + pointingFor} // a page's too: her world forgets, her host does not
 		if _, err := k.World.Apply(ev); err != nil && k.Log != nil {
 			k.Log.Diagnostic(now, "core", "attention: what was touched", err.Error())
 		}
@@ -172,7 +308,13 @@ func (k *Core) attendTo(e Entry, how, via string) bool {
 		}
 		k.gestureLog("told", it, via, e.Name)
 	}
-	time.AfterFunc(time.Duration(pointingFor)*time.Second, func() { k.endPointing(n) })
+	if how != "shown" {
+		time.AfterFunc(time.Duration(pointingFor)*time.Second, func() {
+			if k.endPointing(n) {
+				k.comeBack()
+			}
+		})
+	}
 	return true
 }
 
@@ -271,6 +413,9 @@ func pointingLine(e Entry, how string, told bool) string {
 	if how == "rang" {
 		first, own = "This rang by itself, so it is before you both: ", "Its ring is said by its own note."
 	}
+	if how == "shown" {
+		first = "This stands on the screen in front of the person, so it is before you both: "
+	}
 	return first + e.Words + ". " + own + " When the person's next words name no one or nothing (\"send the message\", \"invite her\", \"what " +
 		"about him\"), they mean this " + e.Class + ": hand it to your task as they said it, with \"it\" where the " +
 		e.Class + " goes (\"send it the message: …\"); her host knows what is before them, fills it in or has your task " +
@@ -308,11 +453,11 @@ func (k *Core) endGone() {
 }
 
 // endPointing: the touch n is over (a newer one has replaced it: nothing to do).
-func (k *Core) endPointing(n int) {
+func (k *Core) endPointing(n int) bool {
 	k.pointing.mu.Lock()
 	if k.pointing.n != n || k.pointing.entry == nil {
 		k.pointing.mu.Unlock()
-		return
+		return false
 	}
 	it := k.pointing.entry.Item
 	k.pointing.entry = nil
@@ -321,6 +466,7 @@ func (k *Core) endPointing(n int) {
 		v.Context("pointing", nothingBeforeLine)
 	}
 	k.gestureLog("over", it, "", "")
+	return true
 }
 
 func (k *Core) gestureLog(kind string, it Item, via, detail string) {
@@ -374,18 +520,20 @@ func (k *Core) ItFor(deed string) (Entry, string) {
 	}
 	k.pointing.mu.Unlock()
 	outcome := "no_thing"
+	// drawn a moment ago; and a page that still stands in front of them is being drawn now
+	recent := now-at <= lately || how == "shown"
 	if e != nil {
 		outcome = "meant"
-		if now-at > lately {
+		if !recent {
 			outcome = "ask_meant"
 		}
 	}
 	if e != nil && k.gate != nil && k.knows("bare(") && k.gate.L.T.Classes[e.Class] && atomName(e.Class) && atomName(deed) {
 		atoms := []string{fmt.Sprintf("bare(%s)", deed), fmt.Sprintf("attending(%s)", e.Class), fmt.Sprintf("held_by(%s)", heldBy(how)), "single"}
-		if now-at > lately {
-			atoms = append(atoms, "long_ago")
-		} else {
+		if recent {
 			atoms = append(atoms, "lately")
+		} else {
+			atoms = append(atoms, "long_ago")
 		}
 		out, err := k.considerHeld(k.gate, atoms...)
 		switch {
@@ -456,6 +604,12 @@ func init() {
 
 func (k *Core) attendWeight(class, draw string) (float64, bool) {
 	key := class + " " + draw
+	if d := k.pointing.decided.Load(); d != nil { // a press names its thing, a page is opened by a person: no contest
+		if key == *d {
+			return 1, true
+		}
+		return 0, true
+	}
 	if m := k.attendPrefs.Load(); m != nil {
 		if w, ok := (*m)[key]; ok {
 			return w, true
@@ -687,4 +841,14 @@ func (k *Core) goalWithIt(goal, words string) string {
 		re = word(first)
 	}
 	return re.ReplaceAllLiteralString(goal, It)
+}
+
+// PackageDeed: what a verb of a plugin's own rules is, as her link has it offered: its deed and its class (false: her
+// director is not there, or has no such verb). For a host that asks what a bare deed is about (ItFor).
+func (k *Core) PackageDeed(pkg, verb string, args map[string]any) (deed, class string, ok bool) {
+	if !k.judges() {
+		return "", "", false
+	}
+	k.hold(func() { deed, class, ok = k.gate.L.Offered(pkg, verb, personsFrame(args)) })
+	return deed, class, ok
 }
