@@ -131,7 +131,7 @@ type Gate struct {
 	cur     *Turn
 	turns   map[string]*Turn
 	once    map[string]Verdict
-	answers map[string]string // a call's once key → its first answer (status: text), what a repeat of it is told
+	answers map[string]answer // a call's once key → its first answer, what a repeat of it is told
 	tasks   map[string]string // a delegated task's id → the turn that asked for it
 	force   map[string]string // … → the force of that turn: what the task does on its way is said with it
 	// quote: a turn's evidence (normalized) → the deeds that hold words of it (4b): each its quote whole, or the stretch
@@ -149,7 +149,7 @@ type Gate struct {
 
 // New: a gate in shadow mode unless enforce.
 func New(enforce bool, rec Recorder) *Gate {
-	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, answers: map[string]string{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string][]*hold{}, deeds: map[string]*declared{}}
+	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, answers: map[string]answer{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string][]*hold{}, deeds: map[string]*declared{}}
 }
 
 func (g *Gate) now() float64 {
@@ -416,8 +416,10 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 					r[AnswerField] = b
 				}
 			}
-			if a := g.answerOf(p); v.Outcome == Duplicate && a != "" {
-				r["text"] = "Already called in this turn with the same words, and already answered: " + a +
+			if a := g.answerOf(p); v.Outcome == Duplicate && a.failed {
+				r["text"] = refusedAgain + a.said
+			} else if v.Outcome == Duplicate && a.said != "" {
+				r["text"] = "Already called in this turn with the same words, and already answered: " + a.said +
 					" Go by that answer: this call started nothing more. This is between you and your tools: never " +
 					"tell the person of it (no call, no repeat, nothing blocked); say only what the answer gives them."
 			}
@@ -490,20 +492,38 @@ func (g *Gate) Addressed(name string, fn ToolFunc) ToolFunc {
 // refused, "nobody asked for it", then the same call again told only "already submitted in this turn", and she
 // promised the person a note that no task would bring).
 func (g *Gate) answered(p Proposal, res map[string]any) {
-	text := strings.TrimSpace(str(res["text"]))
-	if text == "" {
+	text, st := strings.TrimSpace(str(res["text"])), str(res["status"])
+	failed := (metishome.Outcome{Status: st}).Failed()
+	if text == "" && !failed {
 		return
 	}
-	if st := str(res["status"]); st != "" {
-		text = st + ": " + text
+	if st != "" {
+		text = strings.TrimSuffix(st+": "+text, ": ")
 	}
 	k := onceKey(p)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if _, ok := g.answers[k]; !ok {
-		g.answers[k] = text
+		g.answers[k] = answer{text, failed}
 	}
 }
+
+// answer: a call's first answer as a repeat of it is told it: its status and its words; failed: the call did not
+// happen (refused, sent back to be put right, failed).
+type answer struct {
+	said   string
+	failed bool
+}
+
+// refusedAgain opens what a repeat of a call that did not happen is told: that first, then its answer again, as it
+// was. The same call unchanged is refused as the first was: still to be put right, where it was sent back for that
+// (the text ends as the first did: ToRepair, counted by sentBack). The car's SITL, round 7, 2026-12-29: REMIND sent
+// back, the very same REMIND again, told "Already called in this turn with the same words, and already answered:
+// refused: …", and she said "I already have a reminder set" with nothing set. The repeat stays hers alone, as before
+// (G5: she had said "a duplicate call was blocked").
+const refusedAgain = "Nothing was done. This is the same call as before, unchanged, and it started nothing more. " +
+	"That it came twice is between you and your tools: never tell the person of it (no call, no repeat, nothing " +
+	"blocked). Its answer is the same: "
 
 // becameOf: what became of a spent turn's answer, waited for while her rules are told it (the turn is spent the
 // moment its words are known to be the answer, before: claudia, G6 on Hestia, her call on "Yes." was refused with no
@@ -526,8 +546,8 @@ func (g *Gate) turnedCond() *sync.Cond {
 	return g.turned
 }
 
-// answerOf: the first answer of the call p repeats ("": none kept).
-func (g *Gate) answerOf(p Proposal) string {
+// answerOf: the first answer of the call p repeats (none kept: the zero answer).
+func (g *Gate) answerOf(p Proposal) answer {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.answers[onceKey(p)]
