@@ -190,7 +190,7 @@ func (g *Gate) choiceRefused(v Verdict, p Proposal, t *Turn) map[string]any {
 	if spent {
 		became = g.becameOf(t)
 	}
-	r := refusal(v)
+	r := refusal(v, p)
 	r["answered"], r["card_open"], r["reason"] = spent, open, v.Reason
 	if spent && became != "" {
 		r[AnswerField] = became

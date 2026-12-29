@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 type fakeSched struct{ m map[string]sw.Sched }
@@ -311,7 +313,7 @@ func TestHoldsErrorsSayWhatToGive(t *testing.T) {
 		{"trains", "journey", nil, []string{`provider "trains"`, "the plugin's name, not its tool's", `thing "journey", provider "travel" (its read: travel_journeys)`}},
 		{"travel", "parcel", nil, []string{`thing "parcel": nothing to hold`}},
 		{"travel", "journey", map[string]any{"from": "Altstadt Hbf", "to": "Neustadt"}, []string{"args.at is missing", "travel_journeys's answer", "2026-12-10T08:00:00+01:00"}},
-		{"travel", "journey", map[string]any{"at": "00:08"}, []string{`args.at "00:08" is not a time`, "with its date and offset"}},
+		{"travel", "journey", map[string]any{"at": "00:08"}, []string{`args.at "00:08" is not a time`, "with its date and offset", dialoguegate.CallAgain}},
 	} {
 		_, err := r.h.Hold(context.Background(), c.provider, c.class, "", c.args)
 		if err == nil {

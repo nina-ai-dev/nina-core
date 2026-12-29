@@ -21,6 +21,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
@@ -471,7 +472,7 @@ func (k *Core) PackageTools(from string) []tasks.Tool {
 func (k *Core) callPackage(ctx context.Context, from, name string, args map[string]any) (status, text string) {
 	verb, _ := args["intent"].(string)
 	if verb == "" {
-		return "error", "the call needs an intent"
+		return "error", dialoguegate.Repair("the call needs an intent")
 	}
 	f := personsFrame(args)
 	k.pk.mu.Lock()

@@ -94,7 +94,7 @@ func planTool(pl *plan.Planner, mu *sync.Mutex, world func() []string, role func
 			}
 			want, _ := a["want"].(string)
 			if strings.TrimSpace(want) == "" {
-				return "error", "want: the state to bring about"
+				return "error", dialoguegate.Repair("want: the state to bring about")
 			}
 			q := plan.Question{Want: want, Now: strs("now"), Without: strs("without"), As: role()}
 			mu.Lock()

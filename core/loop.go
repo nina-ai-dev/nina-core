@@ -1147,6 +1147,9 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 			}
 			// the person's own words go with it: the room they name is theirs (O2), not the voice's few words
 			status, text := k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"), tasks.TaskOf(ctx), dialoguegate.PersonWords(ctx))
+			if status == "error" { // liftWith's errors are all of the call's own words (no value of the vocabulary)
+				text = dialoguegate.Repair(text)
+			}
 			// one call for each thing said: a statement whose words also want something has a wish left to say (finding
 			// 6, step4-answers.md: "It's damp in here; I'd like it drier" was lifted as the statement alone). A nudge in
 			// the answer, not a parse that decides: the voice calls again

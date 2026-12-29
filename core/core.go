@@ -1885,13 +1885,20 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	if msg := timers.Check(tool, args); msg != "" { // what the rules would take a slot for, and guess the rest
 		in, _ := args["intent"].(string)
 		// what the person's own words say of it: for a REPEAT only (a once-only alarm must not become a daily one)
-		if words := k.lastSaid(ctx); words != "" && strings.EqualFold(in, "REPEAT") {
-			if at, every := timers.Suggest(words); at != "" {
-				msg += fmt.Sprintf(" The person said %q: call home_timers with intent REPEAT, at %q", words, at)
-				if every != "" {
-					msg += fmt.Sprintf(", every %q", every)
+		if strings.EqualFold(in, "REPEAT") {
+			own := argText(args, "at") != "" // the call's own to put right: a time that came unreadable, or one the person said
+			if words := k.lastSaid(ctx); words != "" {
+				if at, every := timers.Suggest(words); at != "" {
+					own = true
+					msg += fmt.Sprintf(" The person said %q: call home_timers with intent REPEAT, at %q", words, at)
+					if every != "" {
+						msg += fmt.Sprintf(", every %q", every)
+					}
+					msg += "."
 				}
-				msg += "."
+			}
+			if own {
+				msg = dialoguegate.Repair(msg)
 			}
 		}
 		return metishome.Outcome{Status: "error", Text: msg}
@@ -2122,14 +2129,20 @@ func ToolResult(status, text string) map[string]any {
 // Which address…" (case 9, the office harness, 2026-12-18, the which-Erin card). NotDoneWords: one that did not
 // happen (refused, failed, an error) says nothing came of it (F7, the harness, 2026-12-19: a mail draft to "it",
 // refused, then "I have drafted the email"; a removal refused, then "Okay, it's been removed from your calendar").
+// RepairWords: one that did not happen for a slip in the call itself (dialoguegate.CallAgain): nothing is owed to the
+// person, and she calls again first. Told to say what the text said, a local model made up a reason and called no more
+// (the car's SITL, 2026-12-29, "Open the trunk.").
 const (
 	WaitingField = "done"
 	WaitingWords = "nothing yet: it waits on the person. Say only what it asks them; never say or imply it is done"
 	NotDoneWords = "nothing: this call did not happen. Never say or imply that it did; say what its text says"
+	RepairWords  = "nothing yet: the call was not complete. Call the same tool again now, put right as its text says, " +
+		"and say nothing to the person about it before that. Never say or imply that it is done"
 )
 
 // SaysWhatBecame: the one place a result's status is told beside its words, for every tool her voice calls (app
-// gateTools; ToolResult): waiting on the person, or not done at all. A done result is left as it is. → r.
+// gateTools; ToolResult): waiting on the person, to be called again put right, or not done at all. A done
+// result is left as it is. → r.
 func SaysWhatBecame(r map[string]any) map[string]any {
 	if r == nil {
 		return r
@@ -2137,6 +2150,8 @@ func SaysWhatBecame(r map[string]any) map[string]any {
 	switch o := (metishome.Outcome{Status: fmt.Sprint(r["status"])}); {
 	case o.Pending():
 		r[WaitingField] = WaitingWords
+	case o.Failed() && dialoguegate.ToRepair(fmt.Sprint(r["text"])):
+		r[WaitingField] = RepairWords
 	case o.Failed():
 		r[WaitingField] = NotDoneWords
 	}
@@ -2378,7 +2393,7 @@ func (k *Core) Recall() tasks.Tool {
 			q, _ := args["query"].(string)
 			fq := ftsQuery(q)
 			if fq == "" {
-				return "error", "say the key words to look for (a name, a day, a thing)"
+				return "error", dialoguegate.Repair("say the key words to look for (a name, a day, a thing)")
 			}
 			eps, err := k.Log.Recall(ctx, fq, 12)
 			if err != nil {
@@ -2593,7 +2608,7 @@ func (k *Core) SurprisedTool() tasks.Tool {
 			believed, _ := a["believed"].(string)
 			about, _ := a["about"].(string)
 			if strings.TrimSpace(heard) == "" {
-				return "error", "heard: what contradicts your belief"
+				return "error", dialoguegate.Repair("heard: what contradicts your belief")
 			}
 			if strings.TrimSpace(about) == "" { // about nothing of her home: no surprise of the home's (the user, 2026-12-19:
 				// "barge_in, surprises waiting" on her Surprises page, the person's talk about her features)

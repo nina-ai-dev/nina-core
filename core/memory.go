@@ -366,7 +366,7 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 					return "refused", "Which note should I forget?\n- " + strings.Join(matches, "\n- ")
 				}
 			}
-			return "error", "Use LAST, LIKES, TELL, KEEP or FORGET."
+			return "error", dialoguegate.Repair("Use LAST, LIKES, TELL, KEEP or FORGET.")
 		}}
 	if readOnly {
 		tool.Description = "Read Nina's learned tastes (LIKES) or what played (LAST). Use recall to find saved notes."

@@ -56,7 +56,8 @@ type Turn struct {
 	Spent bool `json:"spent,omitempty"`
 	// Became: what became of that answer, in her registry's words (core ConfirmSays): a call of the spent turn is
 	// refused with it, so her voice says it and never guesses (F7: a yes that did not count, said as "removed")
-	Became string `json:"became,omitempty"`
+	Became  string `json:"became,omitempty"`
+	repairs int    // the calls of this turn sent back to be put right (Gate.sentBack)
 }
 
 // AnswerField: a spent turn's refused call carries what became of the answer (Turn.Became).
@@ -377,7 +378,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		g.rec("verdict", p.Turn, verdict)
 		RecordToolVerdict(ctx, "dialogue", v.Outcome, v.Reason, g.Enforce)
 		if g.Enforce && v.Outcome != Committed {
-			r := refusal(v)
+			r := refusal(v, p)
 			g.mu.Lock()
 			spent := t != nil && t.Spent
 			g.mu.Unlock()
@@ -391,7 +392,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 					" Go by that answer: this call started nothing more. This is between you and your tools: never " +
 					"tell the person of it (no call, no repeat, nothing blocked); say only what the answer gives them."
 			}
-			return g.withReads(p, r)
+			return g.withReads(p, g.sentBack(t, r))
 		}
 		if p.Kind != "observation" && knownForce(p.Act) {
 			ctx = WithForce(ctx, p.Act)
@@ -401,10 +402,12 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		}
 		res := g.withReads(p, fn(ctx, p.Args))
 		g.answered(p, res)
-		if res != nil && res["status"] == refused { // it did nothing: its words are free for the call it points to
+		// it did nothing: its words are free for the call it points to
+		if res != nil && (res["status"] == refused || ToRepair(str(res["text"]))) {
 			g.release(p)
 		}
 		g.landed(p)
+		res = g.sentBack(t, res)
 		if name == "delegate" && t != nil && !t.Note {
 			if id := str(res["task"]); id != "" {
 				g.mu.Lock()
@@ -429,7 +432,11 @@ func (g *Gate) Addressed(name string, fn ToolFunc) ToolFunc {
 			delete(args, SaidTo)
 		}
 		if strings.ToLower(strings.TrimSpace(str(to))) != AddressedOther {
-			return fn(ctx, args)
+			res := fn(ctx, args)
+			if ToRepair(str(res["text"])) {
+				res = g.sentBack(g.current(), res)
+			}
+			return res
 		}
 		turn := ""
 		if t := g.current(); t != nil {
@@ -441,7 +448,7 @@ func (g *Gate) Addressed(name string, fn ToolFunc) ToolFunc {
 		if !g.Enforce {
 			return fn(ctx, args)
 		}
-		return refusal(v)
+		return refusal(v, Proposal{})
 	}
 }
 
@@ -586,6 +593,41 @@ const ReadsField = "reads"
 // refused is a result's status for a call that did nothing.
 const refused = "refused"
 
+// CallAgain ends the text of a refusal that is the caller's to put right (an argument missing, or no value there is):
+// the person is owed nothing for it, and the next step is the same call, corrected. It is the mark of that kind, for
+// every tool: core.SaysWhatBecame reads it at the text's end. One whose missing part may be the person's to say (a
+// time, a room) has no mark: its text asks them.
+const CallAgain = "Call it again now with that put right."
+
+// Repair: text, marked as the caller's to put right (CallAgain).
+func Repair(text string) string {
+	return strings.TrimRight(strings.TrimSpace(text), ".") + ". " + CallAgain
+}
+
+// ToRepair: is a result's text marked so?
+func ToRepair(text string) bool { return strings.HasSuffix(text, CallAgain) }
+
+// maxRepairs: the calls of one turn sent back to be put right before she stops and says so. The text mind has six
+// rounds and a task its turns; the Live voice has no limit of its own.
+const maxRepairs = 3
+
+// notPutRight: what a call past maxRepairs is told: a refusal as any other, the person's to hear.
+const notPutRight = "Not done: the call came wrong again and again. Do not call it again in this turn. Tell the person in a few " +
+	"plain words that you could not do it this time."
+
+// sentBack: a result to be put right, counted in its turn; past maxRepairs it is one no more.
+func (g *Gate) sentBack(t *Turn, r map[string]any) map[string]any {
+	if t == nil || r == nil || !ToRepair(str(r["text"])) {
+		return r
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if t.repairs++; t.repairs > maxRepairs {
+		r["text"] = notPutRight
+	}
+	return r
+}
+
 // readsWords: what a refused question's reads are for.
 const readsWords = "A question is answered by a read: these change nothing. Call the one that tells what was asked " +
 	"and say only what it told. If none tells it, say you cannot tell. Never answer from what you did not read."
@@ -607,10 +649,23 @@ func (g *Gate) withReads(p Proposal, r map[string]any) map[string]any {
 	return r
 }
 
-func refusal(v Verdict) map[string]any {
+// noAct: a call that named no force there is: the commonest first (an order or a wish), then the value that came. On a
+// local model "Open the trunk." came with an act of its own making, ten times of ten, and no call after the refusal
+// (the car's SITL, 2026-12-29).
+func noAct(act string) string {
+	came := "This call named no act"
+	if act != "" {
+		came = fmt.Sprintf("The act given, %.40q, is none of them", act)
+	}
+	return Repair("act is request when the person gave an order or a wish: a wish (I would like, I want it warmer) is a request. " +
+		came + ": it is what the person's turn was, request, question, supposition, condition, withdrawal, report, farewell or " +
+		"statement. Keep everything else as it was")
+}
+
+func refusal(v Verdict, p Proposal) map[string]any {
 	text := map[string]string{
 		"no person's turn": "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.",
-		"no act":           "Say what the person's turn was (act): request, question, supposition, condition, withdrawal, report, farewell or statement. A wish (I would like, I want it warmer) is a request. Call it again with everything else as it was.",
+		"no act":           noAct(p.Act),
 		"not what was said": "The person did not ask for this: their words were about something else. Do not do it. " +
 			"Tell them why in a few plain words (I didn't hear you ask for that), and ask if unsure.",
 		"their answer": "That was their answer to your question: nothing else was asked, and this call did nothing. Call nothing for it; say only what became of their answer, as the result's answer says.",

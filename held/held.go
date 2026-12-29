@@ -32,6 +32,8 @@ import (
 	"time"
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // Owner is the mechanism's name in the world's schedule and watches.
@@ -287,8 +289,8 @@ func (h *Host) Hold(ctx context.Context, provider, class, called string, args ma
 			"args for a %s: %s", spec.Time, spec.Read, class, spec.Hold)
 	}
 	if err != nil {
-		return "", fmt.Errorf("args.%s %q is not a time: write it with its date and offset, as 2026-12-10T08:00:00+01:00 "+
-			"(or ...Z), as %s's answer gives it", spec.Time, ts, spec.Read)
+		return "", errors.New(dialoguegate.Repair(fmt.Sprintf("args.%s %q is not a time: write it with its date and offset, as "+
+			"2026-12-10T08:00:00+01:00 (or ...Z), as %s's answer gives it", spec.Time, ts, spec.Read)))
 	}
 	if float64(at.Unix()) < h.Now()-12*3600 {
 		return "", errors.New("its time is long past: nothing to hold")
