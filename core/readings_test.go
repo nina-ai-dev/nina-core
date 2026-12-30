@@ -37,41 +37,51 @@ func TestAHostsCarrierIsReadAsHerOntologysAre(t *testing.T) {
 }
 
 // A host's readings (Config.HostReadings) go with each question after what was said is laid over what is read, and
-// the two that speak of a level agree with the one that stands (revisor, s-c1be9513): where a person's word stands,
-// its origin is reported, never the sensor's sensed, and the quality is not unread; a level_by with no level
-// standing is dropped; the rest go as given. CONTROL: a sensor's level that stands against the word keeps sensed.
-func TestAHostsReadingsAgreeWithTheLevelThatStands(t *testing.T) {
-	r := newRig(t, tasks.All)
-	tool, ok := r.k.ConsiderTool()
-	if !ok || r.k.gate == nil {
-		t.Skip("no ontology to read, or the ontology is off")
+// agree with what stands (revisor, s-c1be9513): where a person's word replaced a sensor's unknown level, its origin
+// is reported and the quality is not unread; where the word agrees with the sensor it is sensed; a level_by with no
+// level standing is dropped; where the car reads an occurrence as still, an at of it her rules hold is dropped; a
+// suspected of what is known either way is dropped. CONTROLS: a sensor's level that stands against the word keeps
+// sensed; an at and a suspected the host says nothing against stay.
+func TestAHostsReadingsAgreeWithWhatStands(t *testing.T) {
+	h := newMemberHome(t)
+	var host []string
+	r := h.open(t, func(c *Config) { c.HostReadings = func() []string { return host } })
+	tool, _ := r.k.ConsiderTool()
+	say := func(q, l string) {
+		t.Helper()
+		if status, text := tool.Call(context.Background(), map[string]any{"what": "is", "quality": q, "level": l}); status != "done" {
+			t.Fatalf("%s said %s: %s: %s", q, l, status, text)
+		}
 	}
-	if status, text := tool.Call(context.Background(), map[string]any{"what": "is", "quality": "humidity", "level": "high"}); status != "done" {
-		t.Fatalf("humidity said high: %s: %s", status, text)
+	h.cold(t, r) // the bedroom's sensor: temperature low here; its humidity is not read
+	say("humidity", "high")
+	say("temperature", "low") // the person agrees with the sensor
+	host = []string{"level_by(humidity,here,sensed)", "unread(humidity,here,stale)", "level_by(temperature,here,sensed)",
+		"level_by(noise,here,sensed)", "unread(view,here,unsensed)", "going_on(cooling,here)", "road(calm)",
+		"still(demisting,here)", "suspected(spray,outside)", "suspected(mist,here)", "suspected(cooling,here)"}
+	world := r.k.hostReadings(append(r.k.loopWorld(r.k.levelAtoms()), "at(demisting,here)", "at(cooking,here)", "at(mist,here)"))
+	for _, want := range []string{"level_is(humidity,here,high)", "level_is(temperature,here,low)", "level_by(humidity,here,reported)",
+		"level_by(temperature,here,sensed)", "unread(view,here,unsensed)", "going_on(cooling,here)", "road(calm)",
+		"still(demisting,here)", "suspected(spray,outside)", "at(cooking,here)", "at(mist,here)"} {
+		if !slices.Contains(world, want) {
+			t.Errorf("no %s in %v", want, world)
+		}
 	}
-	r.k.Cfg.HostReadings = func() []string {
-		return []string{"level_by(humidity,here,sensed)", "unread(humidity,here,stale)", "level_by(temperature,here,sensed)",
-			"level_by(noise,here,sensed)", "unread(view,here,unsensed)", "going_on(cooling,here)", "road(calm)"}
+	for _, not := range []string{"level_by(humidity,here,sensed)", "unread(humidity,here,stale)", "level_by(temperature,here,reported)",
+		"level_by(noise,here,sensed)", "at(demisting,here)", "suspected(mist,here)", "suspected(cooling,here)"} {
+		if slices.Contains(world, not) {
+			t.Errorf("%s in %v", not, world)
+		}
 	}
-	// the sensor's fair is replaced by the person's high
-	world := r.k.loopWorld([]string{"level_is(humidity,here,fair)", "level_is(temperature,here,low)"})
-	if !slices.Contains(world, "level_is(humidity,here,high)") {
-		t.Fatalf("the person's word does not stand: %v", world)
-	}
-	got := r.k.hostReadings(world)
-	want := []string{"going_on(cooling,here)", "level_by(humidity,here,reported)", "level_by(temperature,here,sensed)",
-		"road(calm)", "unread(view,here,unsensed)"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("the person's word stands for humidity:\n got %v\nwant %v", got, want)
-	}
-	// CONTROL: the sensor's low stands against the person's high: its origin is the sensor's
-	world = r.k.loopWorld([]string{"level_is(humidity,here,low)"})
-	got = r.k.hostReadings(world)
-	if !slices.Contains(got, "level_by(humidity,here,sensed)") || slices.Contains(got, "level_by(humidity,here,reported)") {
-		t.Errorf("CONTROL, the sensor's level stands: %v", got)
+	// CONTROL: the person says high against the sensor's low: the sensor's stands, and so does its origin
+	say("temperature", "high")
+	world = r.k.hostReadings(r.k.loopWorld(r.k.levelAtoms()))
+	if !slices.Contains(world, "level_is(temperature,here,low)") || !slices.Contains(world, "level_by(temperature,here,sensed)") ||
+		slices.Contains(world, "level_by(temperature,here,reported)") {
+		t.Errorf("CONTROL, the sensor's level stands against the word: %v", world)
 	}
 	// through her gate: what her rules know of them passes knownOnly with the rest
-	r.k.Cfg.HostReadings = func() []string { return []string{"nobody_near"} }
+	host = []string{"nobody_near"}
 	if w := r.k.gate.L.World(nil); !slices.Contains(w, "nobody_near") {
 		t.Errorf("a host's reading her rules know is not in the question: %v", w)
 	}
@@ -84,8 +94,9 @@ func TestWithNoHostHooksAQuestionsReadingsAreAsBefore(t *testing.T) {
 	if _, ok := r.k.ConsiderTool(); !ok || r.k.gate == nil {
 		t.Skip("no ontology to read, or the ontology is off")
 	}
-	if got := r.k.hostReadings([]string{"level_is(humidity,here,high)"}); got != nil {
-		t.Fatalf("no host's readings, and some given: %v", got)
+	in := []string{"level_is(humidity,here,high)", "at(demisting,here)", "suspected(spray,outside)"}
+	if got := r.k.hostReadings(slices.Clone(in)); !reflect.DeepEqual(got, in) {
+		t.Fatalf("no host's readings, and the question's changed: %v → %v", in, got)
 	}
 	if want := readCarriers(ontologyOf(r.k.Cfg)); !reflect.DeepEqual(r.k.carriers, want) {
 		t.Fatalf("no host's carriers, and her carriers are not her ontology's:\n got %v\nwant %v", r.k.carriers, want)
