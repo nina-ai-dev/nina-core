@@ -2135,6 +2135,11 @@ func (k *Core) loopShow() {
 	for _, on := range k.loop.holdOn {
 		levels[strings.SplitN(on, ",", 2)[0]] = ""
 	}
+	for a := range k.loop.asks { // an open why: of a level that is now another, nothing is asked (below)
+		if _, x := atomOf(a); len(x) == 2 {
+			levels[x[0]] = ""
+		}
+	}
 	k.loop.mu.Unlock()
 	for q := range levels {
 		levels[q] = k.loopLevel(q, k.herVals().here)
@@ -2163,6 +2168,13 @@ func (k *Core) loopShow() {
 	}
 	var asks []string
 	for a, until := range k.loop.asks {
+		// why it is so is asked no more once the level is read as another: "they do not know why the temperature is
+		// high" stood for half an hour over a cabin read fair again (revisor's case B, s-c1be9513, 2026-12-30). A
+		// level not known (unread, gone stale) leaves the question as it is.
+		if _, x := atomOf(a); len(x) == 2 && levels[x[0]] != "" && levels[x[0]] != x[1] {
+			delete(k.loop.asks, a)
+			continue
+		}
 		if _, x := atomOf(a); until > now && len(x) == 2 {
 			asks = append(asks, fmt.Sprintf("why the %s is %s here", plainWord(x[0]), x[1]))
 		}
