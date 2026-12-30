@@ -16,6 +16,7 @@ type Settings struct {
 	Key       string        `yaml:"key"`
 	Charter   string        `yaml:"charter"` // a file whose text replaces the host's charter (unreadable: the host's)
 	MaxTurns  int           `yaml:"max_turns"`
+	MaxTokens int           `yaml:"max_tokens"` // a run's tokens (Config.MaxTokens; 0: no bound)
 	Timeout   time.Duration `yaml:"timeout"`
 	Transform *bool         `yaml:"transform"`
 	Steer     *bool         `yaml:"steer"`
@@ -76,6 +77,6 @@ func (s Settings) Config(charter, place, skills, health string, expand func(stri
 		fbs = append(fbs, Fallback{Provider: f.Provider, Model: f.Model, KeyFile: expand(f.Key)})
 	}
 	return &Config{Provider: s.Provider, Model: s.Model, KeyFile: s.Key, System: System(charter, place, skills), Fallbacks: fbs,
-		MaxTurns: s.MaxTurns, Timeout: s.Timeout, Thinking: s.Thinking, Trace: s.Trace, Health: health,
+		MaxTurns: s.MaxTurns, MaxTokens: s.MaxTokens, Timeout: s.Timeout, Thinking: s.Thinking, Trace: s.Trace, Health: health,
 		Mech: Mechanisms{Transform: On(s.Transform), Steer: On(s.Steer), FollowUp: On(s.FollowUp), Recall: On(s.Recall), Account: On(s.Account)}}
 }

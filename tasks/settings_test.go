@@ -21,14 +21,14 @@ func TestATasksBlockIsReadTheSameForEveryHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	var s Settings
-	block := "enabled: true\nprovider: ollama\nmodel: gpt-oss:20b\nkey: /keys/tasks.key\nmax_turns: 8\ntimeout: 60s\n" +
+	block := "enabled: true\nprovider: ollama\nmodel: gpt-oss:20b\nkey: /keys/tasks.key\nmax_turns: 8\nmax_tokens: 60000\ntimeout: 60s\n" +
 		"steer: false\nthinking: low\ncharter: " + charterFile + "\nfallback:\n  - {provider: google, model: gemini-3.5-flash, key: ~/fb.key}\n"
 	if err := yaml.Unmarshal([]byte(block), &s); err != nil {
 		t.Fatal(err)
 	}
 	expand := func(p string) string { return strings.Replace(p, "~/", "/home/someone/", 1) }
 	c := s.Config("The host's charter.", "You are in a car.", "- radio: plays stations", filepath.Join(dir, "task-models.json"), expand)
-	if !s.Enabled || c.Provider != "ollama" || c.Model != "gpt-oss:20b" || c.KeyFile != "/keys/tasks.key" || c.MaxTurns != 8 ||
+	if !s.Enabled || c.Provider != "ollama" || c.Model != "gpt-oss:20b" || c.KeyFile != "/keys/tasks.key" || c.MaxTurns != 8 || c.MaxTokens != 60000 ||
 		c.Timeout != 60*time.Second || c.Thinking != "low" || c.Trace || c.Health != filepath.Join(dir, "task-models.json") {
 		t.Fatalf("the block: %+v", c)
 	}
