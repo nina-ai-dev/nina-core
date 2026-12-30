@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"maps"
 	"slices"
 	"strings"
@@ -36,7 +35,16 @@ type Carried struct {
 	Status, Text string
 	Later        <-chan Carried
 	Late         func()
+	// Verdict: what its port saw, where its Status cannot say it (an end "unknown"): VerdictOvertaken, VerdictNotSeen;
+	// "": nothing the port can name (still under way, never known). Told to her rules as an edge (memberVerdict).
+	Verdict string
 }
+
+// A port's verdicts on a deed it only took, beyond confirmed and failed (revisor's table, s-c1be9513 step C).
+const (
+	VerdictOvertaken = "overtaken" // a hand set the thing against the deed
+	VerdictNotSeen   = "not_seen"  // nothing changed in the deed's window
+)
 
 // Delegate makes the call of a verb its rules let through. An error is an outcome not known: the call may have
 // arrived, and it is never made again for her.
@@ -226,7 +234,7 @@ func (k *Core) carryRest(own *ownRules, from, name, verb string, f ontolink.Fram
 		k.settleLater(own, from, name, verb, t, c.Later)
 	case "confirmed":
 		k.notedBy(own, name, t, true)
-		k.calledBy(from, t, c.Text)
+		k.portVerdict(from, t, c)
 	}
 	return deed(c.Status, ""), c.Text, nil
 }
@@ -293,7 +301,6 @@ func (k *Core) settleLater(own *ownRules, from, name, verb string, t ontolink.Ti
 		case known && c.Status == "confirmed":
 			k.hold(func() { err = k.gate.L.Confirmed(t) })
 			k.notedBy(own, name, t, false)
-			k.calledBy(from, t, c.Text)
 		case known && c.Status == "failed":
 			k.hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: "failed"}) })
 		default:
@@ -304,18 +311,9 @@ func (k *Core) settleLater(own *ownRules, from, name, verb string, t ontolink.Ti
 			c.Status = "unknown"
 			k.hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: "unknown"}) })
 		}
-		k.packageLog("carry-later", map[string]any{"plugin": name, "verb": verb, "status": c.Status, "text": c.Text, "error": errText(err)})
+		k.packageLog("carry-later", map[string]any{"plugin": name, "verb": verb, "status": c.Status, "verdict": c.Verdict, "text": c.Text, "error": errText(err)})
+		k.portVerdict(from, t, c) // what its port saw, to her rules as its edge (verdict.go)
 	}()
-}
-
-// calledBy: a deed of a plugin's package that a person's own call carried out, confirmed at once or when its port
-// settled it: hers to see through, as a home device's deed is (rulesAsking.Done): its receipt written and her rules
-// told called(D, K) (memberCalled), so that her member does not carry it again (s-c1be9513 step C, A.3: before, no
-// package's deed left a receipt). Not a read, not hers (her proposal, her acting task), and only under the switch.
-func (k *Core) calledBy(from string, t ontolink.Ticket, text string) {
-	if !t.Read && personsCall(from) && t.Deed != "" && t.Class != "" && k.member() {
-		go k.memberCalled(t.Deed, t.Class, metishome.Outcome{Status: "done", Text: text})
-	}
 }
 
 func callDelegate(ctx context.Context, d Delegate, verb string, f ontolink.Frame) (c Carried, err error) {
