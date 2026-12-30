@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"maps"
 	"slices"
 	"strings"
@@ -82,13 +83,13 @@ func (k *Core) carryOut(ctx context.Context, own *ownRules, from, role, position
 		return o, "", nil
 	case err == nil && o.Status == "doubted" && !t.Expires.IsZero(): // held: a yes may release it until then
 		own.call.Unlock() // the yes comes later, or never: nothing of this deed is under way
-		return k.holdCarried(ctx, own, name, verb, f, t, o, j)
+		return k.holdCarried(ctx, own, from, name, verb, f, t, o, j)
 	case err != nil || o.Status != "admitted":
 		own.call.Unlock()
 		return o, "", err
 	}
 	defer own.call.Unlock()
-	return k.carryRest(own, name, verb, f, t, j)
+	return k.carryRest(own, from, name, verb, f, t, j)
 }
 
 // A director that is busy is routing, or has something waiting: nothing was asked, and it is well to ask again at a
@@ -115,7 +116,7 @@ func (k *Core) whenFree(ask func() error) {
 // rest of the deed: its rules on readings taken then, the one call, what became of it. A no drops it. → the doubt and
 // the question for whoever called; or, when her rules let it go at once, what became of the deed.
 // j: what its judge said when it was asked: as old as the question, and the yes is called on it (judged once).
-func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string, f ontolink.Frame, t ontolink.Ticket, doubt ontolink.Outcome, j Judged) (o ontolink.Outcome, text string, err error) {
+func (k *Core) holdCarried(ctx context.Context, own *ownRules, from, name, verb string, f ontolink.Frame, t ontolink.Ticket, doubt ontolink.Outcome, j Judged) (o ontolink.Outcome, text string, err error) {
 	args := map[string]any{}
 	for key, v := range f {
 		args[key] = v
@@ -141,7 +142,7 @@ func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string
 				return "", fmt.Errorf("her rules did not release it (%s)", firstNonEmpty(ro.Reason, ro.Status))
 			}
 			own.call.Lock()
-			o, text, err = k.carryRest(own, name, verb, f, rt, j)
+			o, text, err = k.carryRest(own, from, name, verb, f, rt, j)
 			own.call.Unlock()
 			went = true
 			status, words := packageWords(name, verb, o, text, err)
@@ -170,7 +171,7 @@ func (k *Core) holdCarried(ctx context.Context, own *ownRules, name, verb string
 // j: what the deed's judge said of it (judge.go). THE SAME CHECK AS AT THE STEP (B): a deed of a judged class is not
 // called unless j says that its judge let it go on. Every way to this call must hand it over; its zero value says that
 // nothing was asked, and ends the deed.
-func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t ontolink.Ticket, j Judged) (o ontolink.Outcome, text string, err error) {
+func (k *Core) carryRest(own *ownRules, from, name, verb string, f ontolink.Frame, t ontolink.Ticket, j Judged) (o ontolink.Outcome, text string, err error) {
 	deed := func(status, reason string) ontolink.Outcome {
 		return ontolink.Outcome{Status: status, Reason: reason, Deed: t.Deed, Class: t.Class}
 	}
@@ -213,7 +214,7 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 			settle("unknown")
 		} else {
 			settle("sent")
-			k.settleLater(own, name, verb, t, c.Later)
+			k.settleLater(own, from, name, verb, t, c.Later)
 		}
 		return deed("sent", "unknown"), "", nil
 	}
@@ -222,9 +223,10 @@ func (k *Core) carryRest(own *ownRules, name, verb string, f ontolink.Frame, t o
 	settle(c.Status)
 	switch c.Status {
 	case "sent":
-		k.settleLater(own, name, verb, t, c.Later)
+		k.settleLater(own, from, name, verb, t, c.Later)
 	case "confirmed":
 		k.notedBy(own, name, t, true)
+		k.calledBy(from, t, c.Text)
 	}
 	return deed(c.Status, ""), c.Text, nil
 }
@@ -272,7 +274,7 @@ func (k *Core) soon(name, verb string, c Carried) Carried {
 //
 // own.call is held here by whoever called (carryRest), and taken again when the end is known: a deed's crossing and
 // the telling of what the plugin's state says (pkgoing.go) are never at once, so that nothing is noted twice.
-func (k *Core) settleLater(own *ownRules, name, verb string, t ontolink.Ticket, later <-chan Carried) {
+func (k *Core) settleLater(own *ownRules, from, name, verb string, t ontolink.Ticket, later <-chan Carried) {
 	if later == nil {
 		return
 	}
@@ -291,6 +293,7 @@ func (k *Core) settleLater(own *ownRules, name, verb string, t ontolink.Ticket, 
 		case known && c.Status == "confirmed":
 			k.hold(func() { err = k.gate.L.Confirmed(t) })
 			k.notedBy(own, name, t, false)
+			k.calledBy(from, t, c.Text)
 		case known && c.Status == "failed":
 			k.hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: "failed"}) })
 		default:
@@ -303,6 +306,16 @@ func (k *Core) settleLater(own *ownRules, name, verb string, t ontolink.Ticket, 
 		}
 		k.packageLog("carry-later", map[string]any{"plugin": name, "verb": verb, "status": c.Status, "text": c.Text, "error": errText(err)})
 	}()
+}
+
+// calledBy: a deed of a plugin's package that a person's own call carried out, confirmed at once or when its port
+// settled it: hers to see through, as a home device's deed is (rulesAsking.Done): its receipt written and her rules
+// told called(D, K) (memberCalled), so that her member does not carry it again (s-c1be9513 step C, A.3: before, no
+// package's deed left a receipt). Not a read, not hers (her proposal, her acting task), and only under the switch.
+func (k *Core) calledBy(from string, t ontolink.Ticket, text string) {
+	if !t.Read && personsCall(from) && t.Deed != "" && t.Class != "" && k.member() {
+		go k.memberCalled(t.Deed, t.Class, metishome.Outcome{Status: "done", Text: text})
+	}
 }
 
 func callDelegate(ctx context.Context, d Delegate, verb string, f ontolink.Frame) (c Carried, err error) {

@@ -517,7 +517,7 @@ func TestADeedOfAJudgedClassIsNotCalledWithoutItsJudgesWord(t *testing.T) {
 			t.Fatalf("%s: her director: %v %v", c.name, o, err)
 		}
 		own.call.Lock()
-		o, _, err = k.carryRest(own, "web_radio", "RADIO_PLAY", f, tk, c.j)
+		o, _, err = k.carryRest(own, FromVoice, "web_radio", "RADIO_PLAY", f, tk, c.j)
 		own.call.Unlock()
 		if called := n.made() == 1; called != c.call || err != nil {
 			t.Errorf("%s: called %v, want %v (%v %v)", c.name, called, c.call, o, err)
@@ -933,7 +933,7 @@ func TestADeclarationThatCannotBeReadShutsEveryClass(t *testing.T) {
 				t.Fatalf("her director: %v %v", o, err)
 			}
 			own.call.Lock()
-			o, _, err = k.carryRest(own, "web_radio", "RADIO_PLAY", f, tk, Judged{})
+			o, _, err = k.carryRest(own, FromVoice, "web_radio", "RADIO_PLAY", f, tk, Judged{})
 			own.call.Unlock()
 			if n.made() != 1 || err != nil || o.Status != "declined" || o.Reason != "not_judged" {
 				t.Errorf("at the call: %d calls, %v %v; want declined, not put to its judge", n.made(), o, err)
@@ -1086,7 +1086,7 @@ func TestAClassHerCompositionSaysIsJudgedIsShutWhileNothingJudgesIt(t *testing.T
 		}
 		for _, handed := range forged {
 			own.call.Lock()
-			o, _, err = k.carryRest(own, "web_radio", "RADIO_PLAY", f, tk, handed)
+			o, _, err = k.carryRest(own, FromVoice, "web_radio", "RADIO_PLAY", f, tk, handed)
 			own.call.Unlock()
 			if n.made() != made || err != nil || o.Status != "declined" || o.Reason != "not_judged" {
 				t.Errorf("at the call, handed %+v: %d calls, %v %v; want declined, not put to its judge", handed, n.made(), o, err)
