@@ -123,3 +123,30 @@ func TestATaskThatFailsStillSaysSo(t *testing.T) {
 		t.Fatalf("err %v note %q", task.Err, note)
 	}
 }
+
+// A task's tokens are bounded as its turns are (MaxTokens; s-c1be9513, the car: time, turns and tokens for each task):
+// past its tokens after a turn whose calls were answered, it stops there, the model not asked again, and its note
+// names the limit and what its calls did. CONTROLs: no bound, and a bound it does not reach: it runs to its answer.
+func TestATaskStoppedAtItsTokensSaysSo(t *testing.T) {
+	steps := func() []providers.FauxResponseStep {
+		return []providers.FauxResponseStep{call("lookup"), call("lookup"), call("lookup"), say("Done.")}
+	}
+	g := newLimitRig(t, "faux_tokens", 12, steps()...)
+	g.r.cfg.MaxTokens = 1
+	task, note := g.run(t)
+	if !errors.Is(task.Err, ErrTurnLimit) || !strings.Contains(note, "stopped at its limit of 1 tokens") || !strings.Contains(note, "lookup") {
+		t.Fatalf("err %v, note %q", task.Err, note)
+	}
+	if n := g.model.PendingResponseCount(); n != 3 {
+		t.Fatalf("asked again past its tokens (%d answers left of 3)", n)
+	}
+	for _, max := range []int{0, 1 << 30} { // CONTROL
+		g := newLimitRig(t, "faux_tokens_"+map[bool]string{true: "none", false: "far"}[max == 0], 12, steps()...)
+		g.r.cfg.MaxTokens = max
+		task := g.r.Delegate("look up the next train and hold it", "important")
+		<-task.Done
+		if task.Err != nil || task.Result != "Done." {
+			t.Fatalf("CONTROL MaxTokens %d: err %v, result %q", max, task.Err, task.Result)
+		}
+	}
+}

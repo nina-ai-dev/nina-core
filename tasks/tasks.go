@@ -133,6 +133,9 @@ type Config struct {
 	// (tasks.trace), for reading her loop afterwards; off in a house, where the log keeps her words and calls only
 	Trace    bool
 	MaxTurns int // a run's turns before it is stopped (0: 12)
+	// MaxTokens: a run's tokens, each request's input and output summed as its model reports them, before it is
+	// stopped as at MaxTurns (0: no bound; s-c1be9513, the car: a task's limit of time, turns and tokens)
+	MaxTokens int
 	// Round: after each step of a task (a turn whose calls were answered) her host says what her rules make of it
 	// (core/pursuit.go). mine: the task is a pursuit's body: her rules' budget is its limit, not MaxTurns; words are
 	// steered into it before its next request; stop: the run ends here. nil: none.
@@ -219,7 +222,9 @@ type Task struct {
 	reading           bool     // it only reads (WithReading): it is given the Bound tools and no other
 	only              string   // bounded to one tool (WithOnly): it is given that one and no other
 	earlier           []string // what her memory found for its goal when it began (Mech.Recall), before each request
-	stopped           bool     // at MaxTurns (its abort is not a provider's)
+	stopped           bool     // at MaxTurns or MaxTokens (its abort is not a provider's)
+	tokens            int      // its requests' tokens so far (MaxTokens)
+	byTokens          bool     // stopped at MaxTokens
 	accounted         bool     // its answer was asked once against its ledger (Mechanisms.Account)
 	did               []string // its calls that worked, in a few words each (deed), in order: a stopped run's note
 	didN              map[string]int
@@ -664,6 +669,17 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 					return ""
 				}
 			}
+			if m := turn.Message; m != nil && r.cfg.MaxTokens > 0 {
+				r.mu.Lock()
+				t.tokens += m.Usage.Input + m.Usage.Output
+				used := t.tokens
+				r.mu.Unlock()
+				if used >= r.cfg.MaxTokens && len(turn.ToolResults) > 0 { // it would be asked again: not past its tokens
+					r.log("stopped", t.ID, map[string]any{"why": "max tokens", "tokens": used, "turns": t.Turns + 1})
+					t.stopped, t.byTokens = true, true
+					return agent.TurnEnd
+				}
+			}
 			if n := t.Turns + 1; n >= r.cfg.MaxTurns && (len(turn.ToolResults) > 0 || n > r.cfg.MaxTurns) {
 				r.log("stopped", t.ID, map[string]any{"why": "max turns", "turns": n})
 				t.stopped = true // its own limit: no other model for it
@@ -947,7 +963,7 @@ func (r *Runner) run(parent context.Context, t *Task) {
 	}
 	if errors.Is(t.Err, ErrTurnLimit) { // not a failure with no word: what it did, and that the rest was not reached
 		r.mu.Lock()
-		text := stoppedNote(t, r.cfg.MaxTurns)
+		text := stoppedNote(t, r.cfg.MaxTurns, r.cfg.MaxTokens)
 		f["did"] = append([]string(nil), t.did...)
 		r.mu.Unlock()
 		f["note"] = text
@@ -1280,13 +1296,17 @@ func waitingNote(t *Task) string {
 // stoppedNote: a run stopped at its own limit of turns says so and what its calls did; never that it
 // could not finish as if nothing was done (2026-12-10: a task that held a journey said "I couldn't finish
 // that task"). Called with r.mu held.
-func stoppedNote(t *Task, max int) string {
+func stoppedNote(t *Task, max, maxTokens int) string {
 	goal := strings.TrimSpace(t.Goal)
 	if rs := []rune(goal); len(rs) > 120 {
 		goal = string(rs[:120]) + "…"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "That task (%s) stopped at its limit of %d turns before it was finished.", goal, max)
+	if t.byTokens {
+		fmt.Fprintf(&b, "That task (%s) stopped at its limit of %d tokens before it was finished.", goal, maxTokens)
+	} else {
+		fmt.Fprintf(&b, "That task (%s) stopped at its limit of %d turns before it was finished.", goal, max)
+	}
 	if len(t.did) == 0 {
 		b.WriteString(" None of its calls did anything: nothing of it is done.")
 	} else {
