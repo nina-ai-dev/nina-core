@@ -204,6 +204,13 @@ type Config struct {
 	// CarSource: the name of what Car reads (the platform's State Management, or a bench's or an emulator's fixture):
 	// written to her log with every state taken, so a fixture's word is never read there as the platform's
 	CarSource string
+	// Carriers: a host's own ways for a quality's level to get in, beside her ontology's provides.yaml (Carrier): the
+	// car's, from its readings' table (s-c1be9513 step C, B.2). Nil: her ontology's alone, as before.
+	Carriers []Carrier
+	// HostReadings: a host's readings beside the levels, given with each question after what was said is laid over what
+	// is read (the car's: level_by, unread, going_on, at, still, road, suspected). Each passes knownOnly with the
+	// others; a level_by and an unread are made to agree with the level that stands (hostReadings). Nil: none.
+	HostReadings func() []string
 }
 
 type Core struct {

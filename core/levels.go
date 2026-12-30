@@ -23,17 +23,24 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 )
 
-// carrier is one way a quality's level gets in: a member's level atoms that mean high, low or fair.
-type carrier struct {
-	Quality string `yaml:"quality"`
-	Sphere  string `yaml:"sphere"`
-	Reads   struct {
-		Member string            `yaml:"member"`
-		High   map[string]string `yaml:"high"` // the member's level pred → its name that means high (heat: warm)
-		Low    map[string]string `yaml:"low"`
-		Fair   map[string]string `yaml:"fair"` // every one of these holds: fair
-	} `yaml:"reads"`
+// Carrier is one way a quality's level gets in: a member's level atoms that mean high, low or fair. Her ontology's
+// provides.yaml has them (carriers:); a host may add its own (Config.Carriers: the car's, from its readings' table).
+type Carrier struct {
+	Quality string       `yaml:"quality"`
+	Sphere  string       `yaml:"sphere"`
+	Reads   CarrierReads `yaml:"reads"`
 }
+
+// CarrierReads: the member a carrier reads, and which of its level atoms mean high, low and fair.
+type CarrierReads struct {
+	Member string            `yaml:"member"`
+	High   map[string]string `yaml:"high"` // the member's level pred → its name that means high (heat: warm)
+	Low    map[string]string `yaml:"low"`
+	Fair   map[string]string `yaml:"fair"` // every one of these holds: fair
+}
+
+// carrier: the name inside her core.
+type carrier = Carrier
 
 // readCarriers reads the ontology's table (none: no levels read, and nothing said of it: an ontology before step 5).
 func readCarriers(ontology string) []carrier {

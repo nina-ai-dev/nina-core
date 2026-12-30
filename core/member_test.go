@@ -65,11 +65,11 @@ func newMemberHome(t *testing.T, facts ...string) *memberHome {
 }
 
 // open: her rig on it (a second open on the same home is her restart).
-func (h *memberHome) open(t *testing.T) *rig {
+func (h *memberHome) open(t *testing.T, cfg ...func(*Config)) *rig {
 	t.Helper()
 	rigMap, rigDevice = h.mapAt, h.calls
 	defer func() { rigMap, rigDevice = "", nil }()
-	r := wishOpen(t, h.place, withClock(h.clock))
+	r := wishOpen(t, h.place, append([]func(*Config){withClock(h.clock)}, cfg...)...)
 	r.k.ConsiderTool()
 	t.Cleanup(func() { dumpIfFailed(t, r) })
 	return r
