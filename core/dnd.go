@@ -111,7 +111,18 @@ func (k *Core) DNDFrom(on bool, ref string) error {
 	return k.dndSync(true)
 }
 
-// dndNow: what the sources ask together, and which of them (the switch first, then the phone, then a span).
+// DNDAsked: somebody asked her, in words, to leave them in peace, or takes it back. It is for a while: her host says when it is
+// over (a car: with the trip), it is not kept with her settings, and after a start it is gone. The settings' own switch, the
+// phone and the times of day stand beside it: taking this back ends none of them.
+func (k *Core) DNDAsked(on bool) error {
+	k.mu.Lock()
+	k.dndAsked = on
+	k.mu.Unlock()
+	return k.dndSync(true)
+}
+
+// dndNow: what the sources ask together, and which of them (the switch first, then the phone, then what was asked in words,
+// then a span).
 func (k *Core) dndNow() (on bool, why string) {
 	now := time.Unix(int64(k.Cfg.Now()), 0)
 	k.mu.Lock()
@@ -121,6 +132,9 @@ func (k *Core) dndNow() (on bool, why string) {
 	}
 	if k.dndPhone {
 		return true, "phone"
+	}
+	if k.dndAsked {
+		return true, "asked"
 	}
 	for i, s := range k.settings.DNDSpans {
 		if s.At(now) {
@@ -177,5 +191,5 @@ func (k *Core) dndView() map[string]any {
 	if spans == nil {
 		spans = []DNDSpan{}
 	}
-	return map[string]any{"on": k.settings.DND, "phone": k.dndPhone, "spans": spans, "now": on, "why": why}
+	return map[string]any{"on": k.settings.DND, "phone": k.dndPhone, "asked": k.dndAsked, "spans": spans, "now": on, "why": why}
 }

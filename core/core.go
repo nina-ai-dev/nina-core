@@ -211,6 +211,9 @@ type Config struct {
 	// is read (the car's: level_by, unread, going_on, at, still, road, suspected). Each passes knownOnly with the
 	// others; a level_by and an unread are made to agree with the level that stands (hostReadings). Nil: none.
 	HostReadings func() []string
+	// Late: a host that tells her director an occasion of its own (Tell) hears here, one by one, what is concluded of
+	// something that was told late, her director having been busy (latesay.go). Nil: nobody hears it.
+	Late func(atom string)
 }
 
 type Core struct {
@@ -317,6 +320,7 @@ type Core struct {
 	seenState
 	settings   Settings // her screens' settings (core/settings.go)
 	dndPhone   bool     // the person's phone asks do-not-disturb (core/dnd.go)
+	dndAsked   bool     // somebody asked her for quiet, for a while (core/dnd.go, DNDAsked)
 	dndOn      bool     // what the sources asked together, as last told
 	dndWhy     string
 	dndKnown   bool

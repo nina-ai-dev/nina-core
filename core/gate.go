@@ -88,6 +88,9 @@ func (k *Core) gateOf(d metishome.DirectorImage) (metishome.DirectorGate, error)
 			k.loopDone(c.What)                        // a deed let go: her idea for it is open no longer (core/loop.go)
 			if strings.HasSuffix(c.Cause, toldLate) { // a word of hers that waited for this answer (latesay.go)
 				go k.lateSaid([]string{c.What})
+				if k.Cfg.Late != nil {
+					go k.Cfg.Late(c.What)
+				}
 			}
 		}
 	}
