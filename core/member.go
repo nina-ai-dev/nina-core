@@ -68,9 +68,8 @@ type memberHost struct {
 	// edgeMu: a reading's edges and a done are told one after the other, never together (finding 2): her sensing
 	// takes what its port holds and tells it under it, and so does a done, after what the port holds then
 	edgeMu sync.Mutex
-	// callMu: a person's own deed's receipt and its called(D, K) are written as one, and a receipt is dropped as told
-	// done only under it: a beat that had read her director's holds before the call was told (doing not held yet)
-	// dropped the receipt just written, and she carried the person's deed a second time (CI, under load)
+	// callMu pairs the receipt with the director's doing at both called and done.
+	// Never held while acting on an answer (memberDo checks the pair itself).
 	callMu sync.Mutex
 }
 
@@ -217,7 +216,11 @@ func (k *Core) memberEnd(aim, q, l, how string) {
 // A deed whose call did not go has had its time at once: the world will not answer it (its receipt is written expired).
 func (k *Core) memberDo(d, c string) {
 	key := d + "," + c
-	if _, out := k.receipts()[key]; out { // carried already: by a person's own call (memberCalled), or before a restart
+	k.mbr.callMu.Lock()
+	_, carried := k.receipts()[key]
+	needed := !carried && k.memberHeld().doing[key]
+	k.mbr.callMu.Unlock()
+	if !needed { // already carried, or a delayed conclusion whose deed has ended
 		k.memberUnhold("doing", key)
 		return
 	}
@@ -320,19 +323,18 @@ func (k *Core) memberDo(d, c string) {
 // its span is over (memberDue), and a wish it is a way for waits on it. memberDo carries nothing whose receipt stands,
 // so the deed goes out once, by the person's call. Her rules that do not know the deed take nothing of it.
 func (k *Core) memberCalled(d, c string, o metishome.Outcome) {
-	k.mbr.callMu.Lock() // its receipt and its called told as one (memberDropReceipt)
-	defer k.mbr.callMu.Unlock()
 	key := d + "," + c
-	at := k.Cfg.Now()
-	k.mbr.mu.Lock()
-	if k.mbr.carried == nil {
-		k.mbr.carried = map[string]metishome.Outcome{}
-	}
-	k.mbr.carried[key] = o
-	k.mbr.mu.Unlock()
-	k.loopTellAs(herRules, receiptRel(d, c), strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
-	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "carried: the person's call", "status": o.Status, "text": o.Text})
-	k.memberTold("called(" + key + ")")
+	k.memberChange(func() {
+		at := k.Cfg.Now()
+		k.mbr.mu.Lock()
+		if k.mbr.carried == nil {
+			k.mbr.carried = map[string]metishome.Outcome{}
+		}
+		k.mbr.carried[key] = o
+		k.mbr.mu.Unlock()
+		k.loopTellAs(herRules, receiptRel(d, c), strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
+		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "carried: the person's call", "status": o.Status, "text": o.Text})
+	}, "called("+key+")")
 }
 
 // memberRooms: where a deed for the wish for q is done (O2.1's order). The room the person named in their wish (or in
@@ -709,15 +711,33 @@ func (k *Core) memberAnswer(d, c, choice string) (string, error) {
 
 // memberTold: an edge of hers told to her director in a question of its own.
 func (k *Core) memberTold(atoms ...string) []string {
+	return k.memberChange(nil, atoms...)
+}
+
+// memberChange pairs a receipt change with the question that starts or ends the deed.
+// Even an edge her rules do not know still changes the receipt.
+func (k *Core) memberChange(change func(), atoms ...string) []string {
+	if change != nil {
+		k.mbr.callMu.Lock()
+		change()
+	}
 	g := k.gate
-	if g == nil {
+	if g != nil {
+		atoms = k.knownOnly(atoms)
+	}
+	var out []string
+	var got loopGot
+	var err error
+	if g != nil && len(atoms) > 0 {
+		out, got, err = k.loopQuestion(g, k.loopMay(), nil, atoms...)
+	}
+	if change != nil {
+		k.mbr.callMu.Unlock()
+	}
+	if g == nil || len(atoms) == 0 {
 		return nil
 	}
-	atoms = k.knownOnly(atoms)
-	if len(atoms) == 0 {
-		return nil
-	}
-	out, got, err := k.loopTold(g, k.loopMay(), nil, atoms...)
+	k.loopAct(out, &got, err)
 	var fired []string
 	for _, f := range got.fired {
 		fired = append(fired, f.Rule)
@@ -899,6 +919,16 @@ func (k *Core) memberDropReceipt(key string) {
 	k.loopTellAs(herRules, receiptRel(d, c), "", 0)
 }
 
+// memberFinish ends the receipt and tells its edge before another carrier can see either.
+func (k *Core) memberFinish(d, c, edge, why string) {
+	k.memberChange(func() {
+		k.loopTellAs(herRules, receiptRel(d, c), "", 0)
+		if edge == "unreachable" {
+			k.loopLog("member", map[string]any{"deed": d, "class": c, "how": edge, "why": why})
+		}
+	}, edge+"("+d+","+c+")")
+}
+
 // memberDone: the deeds told done, each in a question of its own, after the readings that moved and are not told
 // yet (her sensing's port, then the levels read now). Under k.mbr.edgeMu.
 func (k *Core) memberDone(due []string) {
@@ -911,16 +941,15 @@ func (k *Core) memberDone(due []string) {
 		u, unsent := k.mbr.unsent[key]
 		delete(k.mbr.unsent, key)
 		k.mbr.mu.Unlock()
-		k.loopTellAs(herRules, receiptRel(d, c), "", 0)
 		if unsent && !k.calledSince(u.route, u.at) { // a cannot whose span ended and the person's word carried nothing
-			k.memberUnreachable(d, c, "it could not be done here, and nobody's word carried it in its time")
+			k.memberFinish(d, c, "unreachable", "it could not be done here, and nobody's word carried it in its time")
 			continue
 		}
 		unread := k.memberUnread(h, key)
 		for _, p := range unread { // their word for how it was stands no longer: it is asked again (below)
 			k.tellLevel(thePerson, p.q, k.herVals().here, "", 0)
 		}
-		k.memberTold("done(" + key + ")")
+		k.memberFinish(d, c, "done", "")
 		for _, p := range unread {
 			k.memberAskRight(p, d, c)
 		}

@@ -50,17 +50,8 @@ func (k *Core) memberVerdict(d, c, edge string) {
 	case "done":
 		k.memberDone([]string{key}) // its receipt dropped, done told, as at the end of its span
 	case "unreachable":
-		k.dropReceipt(d, c)
-		k.memberUnreachable(d, c, "its port: it was taken and did not happen")
+		k.memberFinish(d, c, edge, "its port: it was taken and did not happen")
 	default:
-		k.dropReceipt(d, c)
-		k.memberTold(edge + "(" + key + ")")
+		k.memberFinish(d, c, edge, "")
 	}
-}
-
-// dropReceipt: the receipt of deed d on class c taken away, whoever holds the deed (its port has said its end).
-func (k *Core) dropReceipt(d, c string) {
-	k.mbr.callMu.Lock()
-	defer k.mbr.callMu.Unlock()
-	k.loopTellAs(herRules, receiptRel(d, c), "", 0)
 }

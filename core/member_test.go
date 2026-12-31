@@ -394,7 +394,15 @@ func asked(r *rig, id string) bool { return slices.Contains(r.k.Asking(), id) }
 func TestALastingWayIsOneQuestionAndTheirYesSendsItOut(t *testing.T) {
 	h := newMemberHome(t, lasting...)
 	r := h.open(t)
+	// The first noise reading starts a read-only search. It shares the faux model's
+	// queue with the washer task and may otherwise take the call intended for the yes.
+	r.faux.SetResponses([]providers.FauxResponseStep{providers.FauxStatic(say("Nothing found."))})
 	h.noisy(t, r)
+	waitFor(t, "the noise search to finish", func() bool {
+		return slices.ContainsFunc(rows(r, "searched"), func(row map[string]any) bool {
+			return row["quality"] == "noise" && row["level"] == "high"
+		})
+	})
 	if a := r.k.Asking(); len(a) != 1 {
 		t.Errorf("questions open: %v (want the wish's one)", a)
 	}
@@ -991,14 +999,13 @@ func TestABeatBeforeAPersonsDeedWasToldDoesNotCarryItAgain(t *testing.T) {
 	if stale.doing[key] {
 		t.Fatalf("doing %s held before anything carried it", key)
 	}
-	r.k.mbr.callMu.Lock() // memberCalled: its receipt written, its called not told yet
-	at := r.k.Cfg.Now()
-	r.k.loopTellAs(herRules, receiptRel("begin", "heating"), strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
 	beat := make(chan struct{})
-	go func() { defer close(beat); r.k.memberDue(stale) }()
-	time.Sleep(300 * time.Millisecond)
-	r.k.memberTold("called(" + key + ")")
-	r.k.mbr.callMu.Unlock()
+	r.k.memberChange(func() { // memberCalled: its receipt written, its called not told yet
+		at := r.k.Cfg.Now()
+		r.k.loopTellAs(herRules, receiptRel("begin", "heating"), strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
+		go func() { defer close(beat); r.k.memberDue(stale) }()
+		time.Sleep(300 * time.Millisecond)
+	}, "called("+key+")")
 	<-beat
 	time.Sleep(time.Second) // what her rules concluded of it has had its time
 	for _, row := range rows(r, "member") {
@@ -1014,5 +1021,34 @@ func TestABeatBeforeAPersonsDeedWasToldDoesNotCarryItAgain(t *testing.T) {
 	r.k.memberDue(r.k.memberHeld())
 	if _, ok := r.k.receipts()["end,heating"]; ok {
 		t.Fatal("CONTROL: a receipt nobody holds doing was kept")
+	}
+}
+
+// A person's call was already carried. Let a beat finish it after the director answers called,
+// but before the host acts on that answer. The old doing must not send the deed out again.
+func TestADoingDeliveredAfterItsDoneIsNotCarriedAgain(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	h.cold(t, r)
+	k := r.k
+	k.mbr.beat.Lock() // drive the beat ourselves
+	defer k.mbr.beat.Unlock()
+	const key = "begin,heating"
+	k.loopTellAs(herRules, receiptRel("begin", "heating"), strconv.FormatFloat(k.Cfg.Now(), 'f', 0, 64), receiptStands)
+	out := ask(t, r, "called("+key+")")
+	if !slices.Contains(out, "doing("+key+")") || !k.memberHeld().doing[key] {
+		t.Fatalf("called did not give a held doing: %v", out)
+	}
+	h.clock.pass(1)
+	k.memberDue(k.memberHeld())
+	if _, ok := k.receipts()[key]; ok || k.memberHeld().doing[key] || !slices.Contains(toldHer(r, "done("), "done("+key+")") {
+		t.Fatal("the beat did not finish the deed")
+	}
+	k.memberKeep(out)
+	if got := carried(r, "begin", "heating"); len(got) != 0 {
+		t.Fatalf("carried again after done: %v", got)
+	}
+	if _, ok := k.receipts()[key]; ok {
+		t.Fatal("the old doing wrote another receipt")
 	}
 }

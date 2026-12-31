@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -572,13 +573,26 @@ func TestALevelThatMovesAfterARestartIsAnEdge(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("METIS_HOME_MAP", rigMap)
-	rigLog, rigConfig = filepath.Join(t.TempDir(), "nina.db"), func(c *Config) { c.RulesKeep = true }
+	// Both the home's beats and these readings must use the same clock, including
+	// across the restart. A wall-clock settle would rewind it by over six hours.
+	var now atomic.Int64
+	now.Store(time.Now().Unix())
+	rigLog, rigConfig = filepath.Join(t.TempDir(), "nina.db"), func(c *Config) {
+		c.RulesKeep = true
+		c.Now = func() float64 { return float64(now.Load()) }
+	}
 	t.Cleanup(func() { rigLog, rigConfig = "", nil })
+	drying := false
 	const rh = "sensor.test_kitchen_humidity"
 	read := func(p *pushRig, pct float64) { // a reading every 2 s, settled each second
-		for _, e := range hevs([]semhome.Event{{At: p.at + 1, Kind: "settle"},
+		for i, e := range hevs([]semhome.Event{{At: p.at + 1, Kind: "settle"},
 			{At: p.at + 2, Kind: "ha_state", HA: &semhome.HAState{EntityID: rh, State: strconv.FormatFloat(pct, 'f', 1, 64)}},
 			{At: p.at + 2, Kind: "settle"}}) {
+			if i == 1 && drying && pct == 58 {
+				// Force a settle between the previous second and the last reading.
+				p.k.Home.Settle()
+			}
+			now.Store(int64(e.At))
 			if _, err := p.k.World.Apply(e); err != nil {
 				t.Fatal(err)
 			}
@@ -616,16 +630,23 @@ func TestALevelThatMovesAfterARestartIsAnEdge(t *testing.T) {
 	if got := q.edges(2, 0); len(got) != 1 {
 		t.Fatalf("CONTROL: a level that did not move was told after the restart: %v", got)
 	}
+	drying = true
 	for pct := 77.0; pct >= 58; pct-- { // the dehumidifier: a point every 2 s
 		read(q, pct)
 	}
 	for i := 0; i < 20; i++ { // then the sensor holds 58 and says nothing more
 		q.at++
-		q.k.World.Apply(hev(semhome.Event{At: q.at, Kind: "settle"}))
+		now.Store(int64(q.at))
+		if _, err := q.k.World.Apply(hev(semhome.Event{At: q.at, Kind: "settle"})); err != nil {
+			t.Fatal(err)
+		}
 	}
 	got := q.edges(2, 10*time.Second)
-	if len(got) != 2 || got[1] != "became(humidity,here,fair)" {
+	if len(got) != 2 || got[1] != "became(humidity,here,fair)" || q.k.levels()["humidity,here"] != "fair" {
+		q.k.sense.mu.Lock()
+		settles, told := q.k.sense.settles, q.k.sense.told
+		q.k.sense.mu.Unlock()
 		t.Fatalf("after the restart her rules were told %v, want the drying as became(humidity,here,fair); the world reads %q (the port: %d settles, %d edges)",
-			got, q.k.levels()["humidity,here"], q.k.sense.settles, q.k.sense.told)
+			got, q.k.levels()["humidity,here"], settles, told)
 	}
 }

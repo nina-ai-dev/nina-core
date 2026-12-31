@@ -809,6 +809,14 @@ func (k *Core) loopAsks(atoms []string) []string {
 // which verb is meant where several do the deed (ontolink Tell, verbFor). Without it the proposal comes back as an
 // idea only (Consider). → what it concluded, and what her link did and said meanwhile.
 func (k *Core) loopTold(g *ontolink.Gate, carry bool, f ontolink.Frame, atoms ...string) (out []string, got loopGot, err error) {
+	out, got, err = k.loopQuestion(g, carry, f, atoms...)
+	k.loopAct(out, &got, err)
+	return out, got, err
+}
+
+// A receipt can change with the director's answer. Carry the answer only after releasing
+// the receipt lock, since a conclusion may itself send out a deed or ask another question.
+func (k *Core) loopQuestion(g *ontolink.Gate, carry bool, f ontolink.Frame, atoms ...string) (out []string, got loopGot, err error) {
 	if f == nil {
 		f = ontolink.Frame{}
 	}
@@ -842,11 +850,14 @@ func (k *Core) loopTold(g *ontolink.Gate, carry bool, f ontolink.Frame, atoms ..
 	if err == nil {
 		k.wordsTold(words)
 	}
-	k.loopCarry(&got)
+	return out, got, err
+}
+
+func (k *Core) loopAct(out []string, got *loopGot, err error) {
+	k.loopCarry(got)
 	if err == nil && len(out) > 0 {
 		k.pursuitKeep(out)
 	}
-	return out, got, err
 }
 
 // loopCarry: her proposals the link handed her host, carried out now by the member's verb, after the hold (a call takes
