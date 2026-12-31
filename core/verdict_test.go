@@ -68,9 +68,11 @@ func TestThePortsVerdictIsTheEdge(t *testing.T) {
 			if c.edge == "done" && !slices.Contains(toldHer(r, "called("), "called(begin,music)") {
 				t.Error("a person's confirmed deed: called not told before done")
 			}
-			if _, ok := r.k.receipts()["begin,music"]; ok {
-				t.Error("the receipt stands after the port's verdict: the span would tell it again")
-			}
+			// the verdict's row is written just before its receipt is dropped (memberVerdict)
+			waitFor(t, "the receipt dropped after the port's verdict, else the span would tell it again", func() bool {
+				_, ok := r.k.receipts()["begin,music"]
+				return !ok
+			})
 			if c.edge != "done" {
 				if d := toldHer(r, "done("); len(d) != 0 {
 					t.Errorf("done told after %s: %v", c.edge, d)
