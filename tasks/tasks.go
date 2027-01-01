@@ -233,6 +233,7 @@ type Task struct {
 	only              string            // bounded to one tool (WithOnly): it is given that one and no other
 	earlier           []string          // what her memory found for its goal when it began (Mech.Recall), before each request
 	once              map[string]string // a Once tool → the answer of its call that did it
+	withdrawn         atomic.Bool       // a person stopped the run
 	stopped           bool              // at MaxTurns or MaxTokens (its abort is not a provider's)
 	tokens            int               // its requests' tokens so far (MaxTokens)
 	byTokens          bool              // stopped at MaxTokens
@@ -441,7 +442,7 @@ func (r *Runner) StopTask(id string) bool {
 	r.mu.Lock()
 	t := r.live[id]
 	if t != nil {
-		t.stopped = true
+		t.withdrawn.Store(true)
 	}
 	r.mu.Unlock()
 	if t == nil || t.Agent == nil {
@@ -907,7 +908,7 @@ func (r *Runner) run(parent context.Context, t *Task) {
 		if t.Err == nil && st.ErrorMessage != "" { // the provider's error ends the run on its state, not as an error
 			t.Err = fmt.Errorf("%s", firstLine(st.ErrorMessage))
 		}
-		if t.stopped && ctx.Err() == nil { // its own limit (FinishTurn ended it) or the person's stop, not a provider's error
+		if (t.stopped || t.withdrawn.Load()) && ctx.Err() == nil { // its own limit (FinishTurn ended it) or the person's stop, not a provider's error
 			t.Err = ErrTurnLimit
 		}
 		return st
@@ -979,7 +980,11 @@ func (r *Runner) run(parent context.Context, t *Task) {
 		f["did"] = append([]string(nil), t.did...)
 		r.mu.Unlock()
 		f["note"] = text
-		r.log("limit", t.ID, f)
+		kind := "limit"
+		if t.withdrawn.Load() {
+			kind = "withdrawn"
+		}
+		r.log(kind, t.ID, f)
 		if r.cfg.Note != nil && t.Level != Quiet {
 			r.cfg.Note(t.Level, text)
 		}
@@ -1324,7 +1329,9 @@ func stoppedNote(t *Task, max, maxTokens int) string {
 		goal = string(rs[:120]) + "…"
 	}
 	var b strings.Builder
-	if t.byTokens {
+	if t.withdrawn.Load() {
+		fmt.Fprintf(&b, "That task (%s) stopped at your request.", goal)
+	} else if t.byTokens {
 		fmt.Fprintf(&b, "That task (%s) stopped at its limit of %d tokens before it was finished.", goal, maxTokens)
 	} else {
 		fmt.Fprintf(&b, "That task (%s) stopped at its limit of %d turns before it was finished.", goal, max)
