@@ -58,6 +58,23 @@ type Turn struct {
 	// refused with it, so her voice says it and never guesses (F7: a yes that did not count, said as "removed")
 	Became  string `json:"became,omitempty"`
 	repairs int    // the calls of this turn sent back to be put right (Gate.sentBack)
+	asked   bool   // her reply to it asked something back
+	did     bool   // a call made on it did something: its wish is no longer open
+	answers *Turn  // the turn whose wish is still open and that she asked back about: this one answers her (openWish)
+}
+
+// openWish: how long after its words a wish that she asked back about may still be quoted.
+const openWish = 120 // seconds
+
+// hears: were the quote's words said in this turn, or in the wish it answers? "Take my photo once more, please." "To which
+// album?" "To Nina Photos." is one wish in two turns, and her call quotes the first (the kids' tablet, 2027-01-01: refused
+// as "not what was said"). Only while that wish is open: she asked back, and nothing was done on it. Called with the gate's mu held.
+func (t *Turn) hears(quote string) bool {
+	words := t.Words
+	for b := t.answers; b != nil && !b.did && t.At-b.At < openWish; b = b.answers {
+		words = b.Words + " " + words
+	}
+	return said(words, quote)
 }
 
 // AnswerField: a spent turn's refused call carries what became of the answer (Turn.Became).
@@ -202,6 +219,9 @@ func (g *Gate) Observe(e map[string]any) {
 		}
 		t.Speaker, t.Role = str(e["speaker"]), str(e["role"])
 		t.ChoiceHeard = g.choices.heard()
+		if c := g.cur; c != nil && !t.Note && !c.Spent && c.asked {
+			t.answers = c
+		}
 		g.choices.begin(t)
 		g.turns[t.ID] = t
 		g.cur = t
@@ -214,6 +234,9 @@ func (g *Gate) Observe(e map[string]any) {
 			}
 		}
 	case "reply_done": // heard only once a renderer says it reached the person (delivered)
+		if g.cur != nil {
+			g.cur.asked = strings.ContainsAny(str(e["said"]), "?？؟") && !g.cur.Note
+		}
 		if len(g.choices.pending) > 0 {
 			g.choices.reply = str(e["said"])
 		}
@@ -275,7 +298,10 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	// 2b. evidence: a quote must have been said in this turn; with none, a request is the interpreter's reading alone
 	// (quote "none": her rules hold it for the person's yes, quoteOf)
 	quoted := strings.TrimSpace(p.Evidence) != ""
-	if quoted && !said(t.Words, p.Evidence) {
+	g.mu.Lock()
+	heard := !quoted || t.hears(p.Evidence)
+	g.mu.Unlock()
+	if !heard {
 		return Verdict{Rejected, "not what was said"}
 	}
 	if !quoted && strings.TrimSpace(t.Words) == "" {
@@ -376,7 +402,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		g.rec("claim", p.Turn, claim)
 		verdict := map[string]any{"tool": name, "outcome": v.Outcome, "reason": v.Reason, "enforced": g.Enforce}
 		if p.Act == Request {
-			verdict["quote"] = quoteOf(t, p) // the share of requests that come with no words of the person's (step 6 slice 2)
+			verdict["quote"] = g.quoteOf(t, p) // the share of requests that come with no words of the person's (step 6 slice 2)
 		}
 		g.rec("verdict", p.Turn, verdict)
 		RecordToolVerdict(ctx, "dialogue", v.Outcome, v.Reason, g.Enforce)
@@ -400,7 +426,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		if p.Kind != "observation" && knownForce(p.Act) {
 			ctx = WithForce(ctx, p.Act)
 			if p.Act == Request {
-				ctx = WithQuote(ctx, quoteOf(t, p))
+				ctx = WithQuote(ctx, g.quoteOf(t, p))
 			}
 		}
 		res := g.withReads(p, fn(ctx, p.Args))
@@ -408,6 +434,10 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		// it did nothing: its words are free for the call it points to
 		if res != nil && (res["status"] == refused || ToRepair(str(res["text"]))) {
 			g.release(p)
+		} else if t != nil && p.Kind != "observation" && (g.NoDeed == nil || !g.NoDeed(p.Tool, p.Args)) {
+			g.mu.Lock()
+			t.did = true
+			g.mu.Unlock()
 		}
 		g.landed(p)
 		res = g.sentBack(t, res)
@@ -692,8 +722,10 @@ func refusal(v Verdict, p Proposal) map[string]any {
 // quote: the reading is the interpreter's alone; held for the person's yes by her rules, mild or lasting). A turn
 // whose beginning was not heard (Turn.MissedStart) is read as any other here: the fact is in her log with the claim,
 // to be counted first; a reading of its own waits for her rules to have it (nina-narratives dialogue: provenance).
-func quoteOf(t *Turn, p Proposal) string {
-	if t != nil && strings.TrimSpace(p.Evidence) != "" && said(t.Words, p.Evidence) {
+func (g *Gate) quoteOf(t *Turn, p Proposal) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if t != nil && strings.TrimSpace(p.Evidence) != "" && t.hears(p.Evidence) {
 		return "heard"
 	}
 	return "none"

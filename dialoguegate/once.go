@@ -121,8 +121,8 @@ func (g *Gate) backOf(ctx context.Context, c *carried) bool {
 	return false
 }
 
-// unsaid: the call quotes words, and they are not this turn's.
+// unsaid: the call quotes words, and they are neither this turn's nor those of the open wish it answers (Turn.hears).
 func unsaid(t *Turn, args map[string]any) bool {
 	e := str(args["evidence"])
-	return strings.TrimSpace(e) != "" && !said(t.Words, e)
+	return strings.TrimSpace(e) != "" && !t.hears(e)
 }
