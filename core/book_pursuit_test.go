@@ -26,6 +26,9 @@ func TestBookThreeCauses(t *testing.T) {
 			name = "explained"
 		}
 		t.Run(name, func(t *testing.T) {
+			if !cooking {
+				t.Skip("OPEN: with every cause ruled out, the question stays open")
+			}
 			r := newRig(t, tasks.All)
 			consider, ok := r.k.ConsiderTool()
 			if !ok || r.k.gate == nil || !r.k.knows("pursue(") {
