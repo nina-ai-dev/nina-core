@@ -114,6 +114,8 @@ type Gate struct {
 	// not refused for one, so the same words may also carry the person's request (localhost, 2026-12-15: a comfort
 	// read beside consider refused the person's wish as "the same words for two deeds"). nil: every call is a deed.
 	NoDeed func(tool string, args map[string]any) bool
+	// Once: a tool that one wish calls once (its plugin says so: once.go). nil: none.
+	Once   func(tool string) bool
 	turned *sync.Cond // a turn spent, or the current turn changed (becameOf)
 	// Reads: the voice's reads offered now (tools that change nothing: her calendar, her news, the web, the home's
 	// read…). A question's call that comes back refused carries them (ReadsField), so the voice calls the read that
@@ -138,13 +140,14 @@ type Gate struct {
 	// made while the first is still running waits for it (HoldWait at most): a first that comes back refused did
 	// nothing and frees the words (release); one done keeps them, and the second is asked which.
 	flying  map[string]chan struct{}
+	carried map[string]*carried // a Once tool → its last call (once.go)
 	choices choiceBook
 	n       int // the turns seen
 }
 
 // New: a gate in shadow mode unless enforce.
 func New(enforce bool, rec Recorder) *Gate {
-	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, answers: map[string]string{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string]string{}, flying: map[string]chan struct{}{}}
+	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, answers: map[string]string{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string]string{}, flying: map[string]chan struct{}{}, carried: map[string]*carried{}}
 }
 
 func (g *Gate) now() float64 {
@@ -333,7 +336,7 @@ func RecordToolVerdict(ctx context.Context, check, outcome, reason string, enfor
 // Wrap puts the gate in front of a voice tool that asks the home for something. The
 // interpreter's evidence and also arguments are the gate's; the rest goes to the tool.
 func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
-	return func(ctx context.Context, args map[string]any) map[string]any {
+	return g.once1(name, func(ctx context.Context, args map[string]any) map[string]any {
 		t := g.current()
 		p := Proposal{Kind: "request", Tool: name, Args: map[string]any{}}
 		for k, v := range args {
@@ -417,7 +420,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 			}
 		}
 		return res
-	}
+	})
 }
 
 // Addressed puts the addressee's check alone in front of a voice tool the gate does not otherwise judge (her screen,

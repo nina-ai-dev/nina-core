@@ -77,6 +77,16 @@ type Tool struct {
 	// Shows: it only puts something on her screens (the forecast graph, photos, videos), no deed in the world: a
 	// routine may hold it as a step (the user, 2026-12-20: "Yes, let routines show the weather").
 	Shows bool
+	// Once: one wish is one call (a plugin's manifest says it: a photo; the user, 2027-01-01). A further call in the
+	// same task is not made: it is given the first one's answer (SameCall), until the person says more (SteerTask).
+	// Whether a tool may be called again for one wish is the tool's own matter; with none said, it may (a search).
+	Once bool
+}
+
+// SameCall is the answer of a Once tool's further call: the first one's, and that it is the same one.
+func SameCall(first string) string {
+	return strings.TrimSpace(first + " (The answer of the call you made already for this wish: it was done once, and not again. " +
+		"If you have told the person, say nothing more.)")
 }
 
 type readingKey struct{}
@@ -219,14 +229,15 @@ type Task struct {
 	Worked            int     // of its calls, those answered done or pending (not refused, not an error)
 	WorkedAt          float64 // when the first of them was answered (0: none)
 	Steered, Followed int
-	reading           bool     // it only reads (WithReading): it is given the Bound tools and no other
-	only              string   // bounded to one tool (WithOnly): it is given that one and no other
-	earlier           []string // what her memory found for its goal when it began (Mech.Recall), before each request
-	stopped           bool     // at MaxTurns or MaxTokens (its abort is not a provider's)
-	tokens            int      // its requests' tokens so far (MaxTokens)
-	byTokens          bool     // stopped at MaxTokens
-	accounted         bool     // its answer was asked once against its ledger (Mechanisms.Account)
-	did               []string // its calls that worked, in a few words each (deed), in order: a stopped run's note
+	reading           bool              // it only reads (WithReading): it is given the Bound tools and no other
+	only              string            // bounded to one tool (WithOnly): it is given that one and no other
+	earlier           []string          // what her memory found for its goal when it began (Mech.Recall), before each request
+	once              map[string]string // a Once tool → the answer of its call that did it
+	stopped           bool              // at MaxTurns or MaxTokens (its abort is not a provider's)
+	tokens            int               // its requests' tokens so far (MaxTokens)
+	byTokens          bool              // stopped at MaxTokens
+	accounted         bool              // its answer was asked once against its ledger (Mechanisms.Account)
+	did               []string          // its calls that worked, in a few words each (deed), in order: a stopped run's note
 	didN              map[string]int
 	missed            int          // its calls that failed or were refused
 	last              atomic.Int64 // the last agent event (unix ns): the watchdog's
@@ -419,6 +430,7 @@ func (r *Runner) SteerTask(id, words string) bool {
 	t.Agent.Steer(user("The person, meanwhile: " + words))
 	r.mu.Lock()
 	t.Steered++
+	t.once = nil // they may ask for another
 	r.mu.Unlock()
 	r.log("steered", id, map[string]any{"words": words, "by": "person"})
 	return true
@@ -1046,6 +1058,10 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 			Execute: func(ctx context.Context, id string, params map[string]any, _ agent.ToolUpdateFunc) (agent.AgentToolResult, error) {
 				r.mu.Lock()
 				t.Calls++
+				if first, did := t.once[tl.Name]; did {
+					r.mu.Unlock()
+					return agent.AgentToolResult{Content: ai.ContentList{ai.TextContent{Text: SameCall(first)}}}, nil
+				}
 				if tl.Domain != "" {
 					t.used[tl.Domain] = true
 				}
@@ -1080,6 +1096,12 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 				r.mu.Unlock()
 				r.mu.Lock()
 				if status == "done" || status == "pending" {
+					if tl.Once {
+						if t.once == nil {
+							t.once = map[string]string{}
+						}
+						t.once[tl.Name] = status + ": " + text
+					}
 					if t.Worked++; t.Worked == 1 {
 						t.WorkedAt = r.now()
 					}
