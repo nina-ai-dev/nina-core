@@ -221,6 +221,7 @@ type Task struct {
 	pending           map[string]bool   // its calls answered pending, by package
 	waiting           map[string]string // its calls still waiting on the person: their own words, by package (or tool)
 	named             map[string]bool   // what its calls named (their string arguments, lower case)
+	requester         string
 	outcomes          receipts
 	refusedOn         map[string]bool // … in a call the rules refused (a unit not yet confirmed: worth a retry)
 	Done              chan struct{}
@@ -387,6 +388,7 @@ func (r *Runner) DelegateContext(ctx context.Context, goal, level string) *Task 
 	r.n++
 	t := &Task{ID: fmt.Sprintf("task%d", r.n), Goal: goal, Level: level, used: map[string]bool{}, named: map[string]bool{}, refusedOn: map[string]bool{},
 		pending: map[string]bool{}, waiting: map[string]string{}, Done: make(chan struct{})}
+	t.requester, _ = ctx.Value(requesterKey{}).(string)
 	t.reading = Reading(ctx)
 	t.only, _ = ctx.Value(onlyKey{}).(string)
 	r.live[t.ID] = t
@@ -444,15 +446,16 @@ func (r *Runner) SteerTask(id, words string) bool {
 func (r *Runner) StopTask(id string) bool {
 	r.mu.Lock()
 	t := r.live[id]
-	if t != nil {
-		t.withdrawn.Store(true)
-	}
-	r.mu.Unlock()
-	if t == nil || t.Agent == nil {
+	if t == nil || t.withdrawn.Swap(true) {
+		r.mu.Unlock()
 		return false
 	}
+	a := t.Agent
+	r.mu.Unlock()
 	r.log("stopped", id, map[string]any{"by": "person"})
-	go t.Agent.Abort()
+	if a != nil {
+		go a.Abort()
+	}
 	return true
 }
 
@@ -611,10 +614,13 @@ func modelKey(m *ai.Model) string { return string(m.Provider) + "/" + m.ID }
 
 // gate: the dialogue gate's hook for the task's tool calls (nil without one).
 func (r *Runner) gate(t *Task) agent.BeforeToolCallFunc {
-	if r.cfg.Gate == nil {
-		return nil
-	}
 	return func(_ context.Context, c agent.BeforeToolCallContext) *agent.BeforeToolCallResult {
+		if t.withdrawn.Load() {
+			return &agent.BeforeToolCallResult{Block: true, Reason: "The person stopped this task."}
+		}
+		if r.cfg.Gate == nil {
+			return nil
+		}
 		if block, why := r.cfg.Gate(t.ID, c.ToolCall.Name, c.Args); block {
 			r.mu.Lock()
 			t.outcomes.record(c.ToolCall.Name, c.Args, "refused", why)
@@ -637,7 +643,7 @@ func (r *Runner) now() float64 {
 
 // agent gives the task its agent (its model can change during the run: run's fallbacks).
 func (r *Runner) agent(t *Task, m *ai.Model) {
-	t.Agent = agent.NewAgent(agent.AgentOptions{
+	a := agent.NewAgent(agent.AgentOptions{
 		InitialState: &agent.AgentState{SystemPrompt: r.cfg.System, Model: m, Tools: r.tools(t), ThinkingLevel: agent.ThinkingLevel(r.thinking())},
 		GetApiKey:    r.keyOf,
 		// the free tier's 503 "high demand" is transient: pi backs off (Retry-After honoured); twice,
@@ -746,6 +752,9 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 			return out
 		},
 	})
+	r.mu.Lock()
+	t.Agent = a
+	r.mu.Unlock()
 	t.Agent.Subscribe(func(_ context.Context, e agent.AgentEvent) error {
 		t.last.Store(time.Now().UnixNano())
 		switch e.Type {
@@ -975,6 +984,9 @@ func (r *Runner) run(parent context.Context, t *Task) {
 	}
 	r.mu.Lock()
 	delete(r.live, t.ID)
+	if t.withdrawn.Load() {
+		t.Err = ErrTurnLimit
+	}
 	r.mu.Unlock()
 	f := map[string]any{"result": t.Result, "turns": t.Turns, "calls": t.Calls, "steered": t.Steered, "followed": t.Followed}
 	if held != "" {
@@ -1081,6 +1093,10 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 				r.mu.Unlock()
 				ctx = WithTask(nlog.WithDiagnostics(ctx, r.cfg.Log, r.cfg.Now), t.ID)
 				read := tl.Read || r.cfg.NoDeed != nil && r.cfg.NoDeed(tl.Name, params)
+				// A stop while an earlier call of this batch was running wins here too.
+				if t.withdrawn.Load() {
+					return agent.AgentToolResult{}, context.Canceled
+				}
 				status, text := tl.Call(ctx, params)
 				if safe := display.Result(status, text); safe != text {
 					nlog.ReportDiagnostic(ctx, "task tool", tl.Name, text)

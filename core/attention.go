@@ -142,6 +142,13 @@ func (k *Core) Point(ctx context.Context, it Item, via string) (Entry, error) {
 
 // readAgain: the item as its provider has it now, and never as a card said it.
 func (k *Core) readAgain(ctx context.Context, it Item, via string) (Entry, error) {
+	if it.Skill == "tasks" && it.Class == "task" && it.ID != "" && k.Tasks != nil {
+		live := func() bool { id, _ := k.Tasks.Target(it.ID, ""); return id == it.ID }
+		if !live() {
+			return Entry{}, ErrGone
+		}
+		return Entry{Item: it, Name: it.ID, Words: "The running task " + it.ID, There: live}, nil
+	}
 	if k.Cfg.ReadItem == nil {
 		return Entry{}, fmt.Errorf("nothing here reads what was touched")
 	}

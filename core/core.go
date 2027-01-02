@@ -511,7 +511,11 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 				}
 				eh.Start = func(goal string, payload map[string]any) {
 					if k.Tasks != nil {
-						said(k.Tasks.Delegate(goal, "important").ID, payload, "")
+						ctx := context.Background()
+						if who, ok := payload["task_request"].(taskRequest); ok {
+							ctx = tasks.WithRequester(ctx, who.by)
+						}
+						said(k.Tasks.DelegateContext(ctx, goal, "important").ID, payload, "")
 					}
 				}
 				eh.Steer = func(words string, payload map[string]any) {
@@ -2315,12 +2319,24 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		params := withIt(sharedOnce(t.Function.Parameters))
 		if name == "home_escalate" { // its goal's words carry "it" (goalWithIt); the hand-over takes no thing
 			params = sharedOnce(t.Function.Parameters)
+			if from == FromVoice && k.Cfg.Seats != nil {
+				params = withTaskStop(params)
+				description += " STOP takes back the task before you, or the latest one. No goal needed."
+			}
 		}
 		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: params,
 			Domain: strings.TrimPrefix(name, "home_"),
 			Bound:  true, // her rules are asked, with the force of the turn (below)
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
 				// "cancel it": what is before them, as her rules say (core/attention.go homeIt)
+				if name == "home_escalate" && from == FromVoice && k.Cfg.Seats != nil {
+					role, by := k.asksFrom()
+					if strings.EqualFold(argText(args, "intent"), "STOP") {
+						return k.takeTaskBack(ctx, role, by)
+					}
+					args = maps.Clone(args)
+					args["task_request"] = taskRequest{by: by}
+				}
 				args, itAsk := k.homeIt(strings.TrimPrefix(name, "home_"), args)
 				if itAsk != "" {
 					return "refused", itAsk
