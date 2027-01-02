@@ -152,3 +152,17 @@ func TestOneScheduledMomentStartsOnlyOnce(t *testing.T) {
 		}
 	}
 }
+
+// A stale page may refer to a name that now belongs only to a draft.
+func TestAnOldSwitchCannotKeepANewDraft(t *testing.T) {
+	r := newRig(t, nil)
+	r.ask("PROPOSE", map[string]any{"name": "morning", "at": "07:30", "every": "weekdays", "steps": warm})
+	r.ask("KEEP", map[string]any{"name": "morning", "kept_only": true})
+	if _, ok := r.h.Draft(); !ok || len(r.h.Defs()) != 0 || !r.h.flags["unknown"] {
+		t.Fatal("the switch accepted a draft")
+	}
+	r.ask("KEEP", map[string]any{"name": "morning"})
+	if _, ok := r.h.Draft(); ok || len(r.h.Defs()) != 1 {
+		t.Fatal("the spoken yes did not accept the draft")
+	}
+}

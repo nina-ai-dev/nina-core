@@ -582,7 +582,7 @@ func (h *Host) Before(args map[string]any) {
 		_ = d
 		h.flags["sound"] = true
 	case "KEEP":
-		if (name == "" && h.draft != nil) || h.find(name) != nil || (h.draft != nil && same(h.draft.Name, name)) {
+		if h.find(name) != nil || h.acceptsDraft(args) {
 			h.flags["known"] = true
 		} else {
 			h.flags["unknown"], h.why = true, "nothing was read back, and no routine is called "+name
@@ -612,6 +612,13 @@ func (h *Host) Barred() bool {
 }
 
 func same(a, b string) bool { return slug(a) == slug(b) && slug(a) != "" }
+
+// A page can only switch on a saved routine. The spoken revision is
+// still waiting for its own yes, even when it has the same name.
+func (h *Host) acceptsDraft(args map[string]any) bool {
+	name := str(args["name"])
+	return args["kept_only"] != true && h.draft != nil && (name == "" || same(h.draft.Name, name) || h.draft.ID == slug(name))
+}
 
 // find is the routine a name means (its name or its id, whatever the case and the spacing).
 func (h *Host) find(name string) *Def {
@@ -665,7 +672,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 	case "arm":
 		by, turn := str(payload["by"]), str(payload["turn"])
 		n := str(payload["name"])
-		if h.draft != nil && (n == "" || same(h.draft.Name, n) || h.draft.ID == slug(n)) {
+		if h.acceptsDraft(payload) {
 			d := *h.draft
 			h.record(Event{Kind: "armed", ID: d.ID, Def: &d, By: by, Turn: turn})
 		} else if d := h.find(n); d != nil {

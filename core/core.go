@@ -227,6 +227,7 @@ type Core struct {
 	keep                   keeping     // rules.keep (keep.go)
 	mbr                    memberHost  // her host under rules.keep (member.go)
 	again                  againHost   // her again-guards under rules.keep (again.go)
+	routineRequest         sync.Mutex  // the proposal flags and their matching command belong to one caller
 	redraw                 sync.Mutex  // her settings' drawing, asked by a plugin's change (WhatsAppChanged)
 	redrawing, redrawAgain bool
 
@@ -1248,7 +1249,7 @@ func (k *Core) RoutineButton(arg string) (metishome.Outcome, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	o := k.Call(metishome.WithRole(ctx, FromPanel), "home_routines", map[string]any{"intent": intent, "name": strings.TrimSpace(id), "by": "the person, on her screen"})
+	o := k.Call(metishome.WithRole(ctx, FromPanel), "home_routines", map[string]any{"intent": intent, "name": strings.TrimSpace(id), "by": "the person, on her screen", "kept_only": true})
 	if o.Status != "done" {
 		if o.Text == "" {
 			o.Text = "the routine: " + o.Status
@@ -1892,6 +1893,8 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 			args = maps.Clone(args) // whose yes it is, and the words it was said in: kept with the routine
 			args["by"], args["turn"] = "the person", k.lastSaid(ctx)
 		}
+		k.routineRequest.Lock()
+		defer k.routineRequest.Unlock()
 		k.Routines.Before(args)
 		out := k.Home.Call(ctx, tool, args)
 		if why := k.Routines.Why(); why != "" && out.Status == "refused" && k.Routines.Barred() {
