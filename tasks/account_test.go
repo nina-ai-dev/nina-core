@@ -48,3 +48,27 @@ func TestTheLedgerSaysWhatTheCallsDid(t *testing.T) {
 		t.Errorf("ledger: %q", l)
 	}
 }
+
+func TestOnlyTheSameDeedCanSettleARefusal(t *testing.T) {
+	var r receipts
+	a := map[string]any{"intent": "CANCEL", "number": 1}
+	r.record("card", a, "refused", "There is no such timer.")
+	for _, other := range []map[string]any{{"intent": "QUERY"}, {"intent": "SET"}, {"intent": "CANCEL", "number": 2}} {
+		r.record("card", other, "done", "OK")
+		if got := r.hold("All done.", true); got != "Not done. There is no such timer." {
+			t.Fatal(got)
+		}
+	}
+	r.record("card", a, "done", "Timer cancelled.")
+	if got := r.hold("Timer cancelled.", true); got != "" {
+		t.Fatal(got)
+	}
+	var fresh receipts
+	if fresh.hold("Timer cancelled.", true) == "" || fresh.hold("Service suspended.", true) != "" {
+		t.Fatal("completion and finding confused")
+	}
+	fresh.read = true
+	if fresh.hold("The shop closed.", true) != "" {
+		t.Fatal("report held")
+	}
+}

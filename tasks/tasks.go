@@ -69,6 +69,7 @@ type Tool struct {
 	// rules with the force of the turn behind the task (a home tool, a plugin's tool tied by its adapter). A task
 	// that only reads (WithReading) is given these tools and no other.
 	Bound bool
+	Read  bool // reports information only, so a failed read is not a refused action
 	// Asked: a read her voice makes only on the person's question or request, never on a remark: one that answers
 	// anything (the web), so that small talk would become a search woven into her reply (the user, 2026-12-19: "anything
 	// what I say, she do the search and mix the result from the search into conversation"). Her voice's gate judges it
@@ -163,7 +164,8 @@ type Config struct {
 	Thinking string
 	// Gate: the dialogue gate's side plugin on pi's BeforeToolCall (dialoguegate.Gate.TaskCall): a
 	// task's step is Nina's proposal, its source the turn that asked for the task; nil: none
-	Gate func(task, tool string, args map[string]any) (block bool, reason string)
+	Gate   func(task, tool string, args map[string]any) (block bool, reason string)
+	NoDeed func(tool string, args map[string]any) bool // reading intents of a mixed card
 }
 
 // Runner holds the running tasks.
@@ -219,7 +221,8 @@ type Task struct {
 	pending           map[string]bool   // its calls answered pending, by package
 	waiting           map[string]string // its calls still waiting on the person: their own words, by package (or tool)
 	named             map[string]bool   // what its calls named (their string arguments, lower case)
-	refusedOn         map[string]bool   // … in a call the rules refused (a unit not yet confirmed: worth a retry)
+	outcomes          receipts
+	refusedOn         map[string]bool // … in a call the rules refused (a unit not yet confirmed: worth a retry)
 	Done              chan struct{}
 	start             int   // the chain's model it began with (pick)
 	chain             []alt // the chain when it began (her screens may change the runner's meanwhile)
@@ -613,6 +616,9 @@ func (r *Runner) gate(t *Task) agent.BeforeToolCallFunc {
 	}
 	return func(_ context.Context, c agent.BeforeToolCallContext) *agent.BeforeToolCallResult {
 		if block, why := r.cfg.Gate(t.ID, c.ToolCall.Name, c.Args); block {
+			r.mu.Lock()
+			t.outcomes.record(c.ToolCall.Name, c.Args, "refused", why)
+			r.mu.Unlock()
 			return &agent.BeforeToolCallResult{Block: true, Reason: why}
 		}
 		return nil
@@ -1009,6 +1015,8 @@ func (r *Runner) run(parent context.Context, t *Task) {
 	if w := waitingNote(t); w != "" { // waiting on the person: said as asked, never as done, whatever its answer says
 		f["answered"], t.Result = t.Result, w
 		f["waiting"] = true
+	} else if reason := t.outcomes.hold(t.Result, r.cfg.Mech.Account); reason != "" {
+		t.Result, f["result"], f["unsupported"] = reason, reason, true
 	}
 	r.mu.Unlock()
 	r.log("done", t.ID, f)
@@ -1072,12 +1080,18 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 				}
 				r.mu.Unlock()
 				ctx = WithTask(nlog.WithDiagnostics(ctx, r.cfg.Log, r.cfg.Now), t.ID)
+				read := tl.Read || r.cfg.NoDeed != nil && r.cfg.NoDeed(tl.Name, params)
 				status, text := tl.Call(ctx, params)
 				if safe := display.Result(status, text); safe != text {
 					nlog.ReportDiagnostic(ctx, "task tool", tl.Name, text)
 					text = safe
 				}
 				r.mu.Lock()
+				if read {
+					t.outcomes.read = true
+				} else {
+					t.outcomes.record(tl.Name, params, status, text)
+				}
 				w := tl.Domain // what it waits on, in the call's words: by package, else by tool; its latest call speaks for it
 				if w == "" {
 					w = tl.Name

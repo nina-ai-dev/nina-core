@@ -708,6 +708,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		tc.Tools = append(k.HomeToolsFrom(FromTask), tc.Tools...)
 		tc.World, tc.Log, tc.Now = k.WorldLines, c.Log, c.Now
 		tc.Recall = k.Earlier
+		tc.NoDeed = k.NoDeed
 		tc.Round = k.taskRound                                                                // a task that is a pursuit's body hears her rules after each step (pursuit.go)
 		tc.Note = func(level, text string) { k.View.Say("tasks", level, text, onHerScreens) } // her task's answer is on them
 		if k.Tasks, err = tasks.New(tc); err != nil {
