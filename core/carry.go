@@ -153,7 +153,7 @@ func (k *Core) holdCarried(ctx context.Context, own *ownRules, from, name, verb 
 			o, text, err = k.carryRest(own, from, name, verb, f, rt, j)
 			own.call.Unlock()
 			went = true
-			status, words := packageWords(name, verb, o, text, err)
+			status, words := packageWordsOn(f["device"], name, verb, o, text, err)
 			k.packageLog("held", map[string]any{"plugin": name, "verb": verb, "answer": "yes", "status": o.Status,
 				"reason": o.Reason, "error": errText(err)})
 			switch status {

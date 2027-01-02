@@ -555,7 +555,7 @@ func (k *Core) callPackage(ctx context.Context, from, name string, args map[stri
 	}
 	k.packageLog("call", map[string]any{"plugin": name, "verb": verb, "frame": f, "from": from, "role": role,
 		"status": o.Status, "reason": o.Reason, "because": o.Because, "error": errText(err), "cause": askCause(role, verb, name)})
-	return packageWords(name, verb, o, said, err)
+	return packageWordsOn(f["device"], name, verb, o, said, err)
 }
 
 // askCause: the cause her link gives the question a call of a package's verb asks of her director (ontolink

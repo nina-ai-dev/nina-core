@@ -146,7 +146,8 @@ func (r rulesAsking) Ask(q metishome.Request) (metishome.Verdict, error) {
 	v, err := r.Gate.Ask(q)
 	r.k.place = ""
 	if r.k.Cfg.Car != nil && err == nil && !v.OK && v.Text == ontolink.DeclinedText(ontolink.Outcome{Reason: "not_allowed"}) && r.k.turned != "" {
-		v.Text = "Not done: " + r.k.turned // the rule's own sentence (whospeaks.go)
+		device, _ := q.Args["device"].(string)
+		v.Text = turnedOn(device, r.k.turned) // the rule's own sentence (whospeaks.go)
 	}
 	if errors.Is(err, metishome.ErrDirectorBusy) {
 		placeAgain(q.Args, from)
