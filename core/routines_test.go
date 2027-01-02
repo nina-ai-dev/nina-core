@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/routines"
 	"github.com/nina-ai-dev/nina-core/tasks"
@@ -274,5 +275,23 @@ func TestARoutineShowsTheWeather(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("its moment came and nothing was shown")
+	}
+}
+
+// Her routines card sends a call without an intent back to be put right, as every other card of hers does (the car's
+// guest, 2027-01-02: "Every day at 14:00, play Radio Paradise." came without intent, failed unmarked, and her call with
+// intent PROPOSE was refused "the same words for two deeds"). CONTROL: the same call with its intent is read out.
+func TestARoutinesCallWithoutAnIntentIsSentBackToBePutRight(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.Routines == nil {
+		t.Skip("the composition has no routines member")
+	}
+	args := map[string]any{"name": "Tea", "at": "23:59", "every": "daily", "steps": `[{"card":"home_timers","intent":"SET","minutes":10}]`}
+	if o := r.k.Call(context.Background(), "home_routines", args); o.Status != "refused" || !dialoguegate.ToRepair(o.Text) {
+		t.Fatalf("a routine without an intent: %+v", o)
+	}
+	args["intent"] = "PROPOSE"
+	if o := r.k.Call(context.Background(), "home_routines", args); o.Status != "done" {
+		t.Fatalf("CONTROL: the same with its intent: %+v", o)
 	}
 }

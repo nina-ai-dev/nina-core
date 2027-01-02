@@ -1906,6 +1906,17 @@ func (k *Core) WorldLines() []string {
 	return out
 }
 
+// intentMissing: a call without an intent did nothing and is hers to put right, as a package's is (callPackage):
+// refused with the repair, so she calls again and its words are free for that call (SITL, 2026-12-29: home_timers
+// without intent came back "I couldn't complete that request."; her call with intent SET was then refused "the same
+// words for two deeds"; 2027-01-02: home_routines the same, whose way back from the rules is its own).
+func intentMissing(args map[string]any, o metishome.Outcome) (metishome.Outcome, bool) {
+	if o.Status != "error" || argText(args, "intent") != "" {
+		return o, false
+	}
+	return metishome.Outcome{Status: "refused", Text: dialoguegate.Repair("the call needs an intent")}, true
+}
+
 // Call is a card call (the voice's, a task's): the rules' outcome; one they answered done is the
 // person's habit, kept in the log (stream call) for "again" and "the usual".
 func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metishome.Outcome {
@@ -1925,6 +1936,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		defer k.routineRequest.Unlock()
 		k.Routines.Before(args)
 		out := k.Home.Call(ctx, tool, k.placed(ctx, args))
+		if again, missing := intentMissing(args, out); missing {
+			return again
+		}
 		if why := k.Routines.Why(); why != "" && out.Status == "refused" && k.Routines.Barred() {
 			out.Text = why // where she is, a routine may not hold that step: said plainly, and nothing beside it
 		} else if why != "" && out.Status == "refused" {
@@ -1998,12 +2012,8 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		if q := k.unplacedText(tool, args, o.Unplaced); q != "" { // what was not placed goes with it, for her own deeds' callers
 			return metishome.Outcome{Status: "refused", Text: q, Unplaced: o.Unplaced}
 		}
-		// A call without an intent did nothing and is hers to put right, as a package's is (callPackage): refused with
-		// the repair, so she calls again and its words are free for that call (SITL, 2026-12-29: home_timers without
-		// intent came back "I couldn't complete that request."; her call with intent SET was then refused "the same
-		// words for two deeds").
-		if argText(args, "intent") == "" {
-			return metishome.Outcome{Status: "refused", Text: dialoguegate.Repair("the call needs an intent")}
+		if again, missing := intentMissing(args, o); missing {
+			return again
 		}
 		// The runtime uses this status for protocol and mapper errors. The
 		// authored domain refusals and provider outcomes carry their own text.
