@@ -287,7 +287,7 @@ func TestARoutinesCallWithoutAnIntentIsSentBackToBePutRight(t *testing.T) {
 		t.Skip("the composition has no routines member")
 	}
 	args := map[string]any{"name": "Tea", "at": "23:59", "every": "daily", "steps": `[{"card":"home_timers","intent":"SET","minutes":10}]`}
-	if o := r.k.Call(context.Background(), "home_routines", args); o.Status != "refused" || !dialoguegate.ToRepair(o.Text) {
+	if o := r.k.Call(context.Background(), "home_routines", args); o.Status != "refused" || !dialoguegate.ToRepair(o.Text) || !strings.Contains(o.Text, "one of PROPOSE, KEEP") {
 		t.Fatalf("a routine without an intent: %+v", o)
 	}
 	args["intent"] = "PROPOSE"

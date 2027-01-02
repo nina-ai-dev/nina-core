@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,9 @@ func (h *Host) parse(a map[string]any) (*Def, error) {
 	}
 	d.ID = slug(d.Name)
 	at, every, on := str(a["at"]), str(a["every"]), str(a["on"])
+	if clock.MatchString(on) && (at == "" || at == on) { // a time of day is no thing to watch: it is the moment itself
+		at, on = on, ""
+	}
 	minutes := number(a["minutes"])
 	switch {
 	case on != "":
@@ -66,11 +70,9 @@ func (h *Host) parse(a map[string]any) (*Def, error) {
 		}
 		d.If = append(d.If, t)
 	}
-	var raw []map[string]any
-	if s := str(a["steps"]); s != "" {
-		if err := json.Unmarshal([]byte(s), &raw); err != nil {
-			return nil, fmt.Errorf("the steps are not a list of calls: %v", err)
-		}
+	raw, err := Steps(a["steps"])
+	if err != nil {
+		return nil, err
 	}
 	for i, m := range raw {
 		st := Step{}
@@ -116,6 +118,59 @@ func (h *Host) parse(a map[string]any) (*Def, error) {
 	}
 	return d, nil
 }
+
+// clock is a time of day as a call gives it.
+var clock = regexp.MustCompile(`^([01]?[0-9]|2[0-3]):[0-5][0-9]$`)
+
+// Steps are the steps of a call of the routines' card: a list, or the text of one (a small model gives either, whatever
+// was declared: the car's guest, 2 January 2027, where a list was passed over in silence and the routine "had nothing to
+// do"). Each is a call as its card takes it: what came under "arguments" stands beside the card's name, and what a call
+// says of the person's turn goes, for nobody speaks at a routine's moment. Nothing given: none. The caller's own values
+// are not changed.
+func Steps(v any) ([]map[string]any, error) {
+	var given []map[string]any
+	switch x := v.(type) {
+	case nil:
+		return nil, nil
+	case string:
+		if strings.TrimSpace(x) == "" {
+			return nil, nil
+		}
+		if err := json.Unmarshal([]byte(x), &given); err != nil {
+			return nil, fmt.Errorf("the steps are not a list of calls: %v", err)
+		}
+	default:
+		b, err := json.Marshal(x)
+		if err == nil {
+			err = json.Unmarshal(b, &given)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("the steps are not a list of calls: %v", err)
+		}
+	}
+	steps := make([]map[string]any, 0, len(given))
+	for _, g := range given {
+		m := maps.Clone(g)
+		if str(m["card"]) != "" {
+			if in, ok := m["arguments"].(map[string]any); ok {
+				delete(m, "arguments")
+				for k, x := range in {
+					if _, own := m[k]; !own {
+						m[k] = x
+					}
+				}
+			}
+			for _, k := range ofTheTurn {
+				delete(m, k)
+			}
+		}
+		steps = append(steps, m)
+	}
+	return steps, nil
+}
+
+// ofTheTurn: what a call says of the person's turn (dialoguegate's fields), and no argument of a card.
+var ofTheTurn = []string{"act", "said_to", "evidence", "also", "force"}
 
 // readable: the world has the variable, of a kind the readings fit.
 func (h *Host) readable(key, thresh string, readings ...string) error {

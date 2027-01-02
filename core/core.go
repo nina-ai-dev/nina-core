@@ -1910,11 +1910,36 @@ func (k *Core) WorldLines() []string {
 // refused with the repair, so she calls again and its words are free for that call (SITL, 2026-12-29: home_timers
 // without intent came back "I couldn't complete that request."; her call with intent SET was then refused "the same
 // words for two deeds"; 2027-01-02: home_routines the same, whose way back from the rules is its own).
-func intentMissing(args map[string]any, o metishome.Outcome) (metishome.Outcome, bool) {
+// It names the intents the card has: told only that one is missing, a small model made the same call again.
+func (k *Core) intentMissing(tool string, args map[string]any, o metishome.Outcome) (metishome.Outcome, bool) {
 	if o.Status != "error" || argText(args, "intent") != "" {
 		return o, false
 	}
-	return metishome.Outcome{Status: "refused", Text: dialoguegate.Repair("the call needs an intent")}, true
+	text := "the call needs an intent"
+	if all := k.intentsOf(tool); len(all) > 0 {
+		text += ", one of " + strings.Join(all, ", ")
+	}
+	return metishome.Outcome{Status: "refused", Text: dialoguegate.Repair(text)}, true
+}
+
+// intentsOf: the intents a card of hers declares, in its own order.
+func (k *Core) intentsOf(tool string) (all []string) {
+	for _, t := range k.Home.Tools() {
+		if t.Function.Name != tool {
+			continue
+		}
+		var p struct {
+			Properties struct {
+				Intent struct {
+					Enum []string `json:"enum"`
+				} `json:"intent"`
+			} `json:"properties"`
+		}
+		if b, err := json.Marshal(t.Function.Parameters); err == nil && json.Unmarshal(b, &p) == nil {
+			all = p.Properties.Intent.Enum
+		}
+	}
+	return all
 }
 
 // Call is a card call (the voice's, a task's): the rules' outcome; one they answered done is the
@@ -1936,7 +1961,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		defer k.routineRequest.Unlock()
 		k.Routines.Before(args)
 		out := k.Home.Call(ctx, tool, k.placed(ctx, args))
-		if again, missing := intentMissing(args, out); missing {
+		if again, missing := k.intentMissing(tool, args, out); missing {
 			return again
 		}
 		if why := k.Routines.Why(); why != "" && out.Status == "refused" && k.Routines.Barred() {
@@ -2012,7 +2037,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		if q := k.unplacedText(tool, args, o.Unplaced); q != "" { // what was not placed goes with it, for her own deeds' callers
 			return metishome.Outcome{Status: "refused", Text: q, Unplaced: o.Unplaced}
 		}
-		if again, missing := intentMissing(args, o); missing {
+		if again, missing := k.intentMissing(tool, args, o); missing {
 			return again
 		}
 		// The runtime uses this status for protocol and mapper errors. The

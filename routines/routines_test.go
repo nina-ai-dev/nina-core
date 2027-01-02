@@ -1,6 +1,7 @@
 package routines
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -541,5 +542,52 @@ func TestItemsForHerScreens(t *testing.T) {
 	}
 	if its[1].When != "at 22:00, daily" || its[1].Text != "scenes: mood sleep" {
 		t.Fatalf("hers: %q / %q", its[1].When, its[1].Text)
+	}
+}
+
+// The steps are read as a list and as the text of one, with what came under "arguments" beside the card's name and
+// nothing of the person's turn in them; the caller's values stay. CONTROL: what is no list of calls is said, never
+// passed over.
+func TestTheStepsAreAListOrTheTextOfOne(t *testing.T) {
+	want := `[{"card":"radio_play","station":"paradise"},{"wait":5}]`
+	list := []any{map[string]any{"card": "radio_play", "act": "request", "evidence": "play it", "arguments": map[string]any{"station": "paradise"}}, map[string]any{"wait": 5.0}}
+	before, _ := json.Marshal(list)
+	for _, v := range []any{list, string(before), want} {
+		got, err := Steps(v)
+		b, _ := json.Marshal(got)
+		if err != nil || string(b) != want {
+			t.Errorf("%v: %s, %v", v, b, err)
+		}
+	}
+	if after, _ := json.Marshal(list); string(after) != string(before) {
+		t.Errorf("the caller's own were changed: %s", after)
+	}
+	for _, v := range []any{nil, "", " "} {
+		if got, err := Steps(v); err != nil || len(got) != 0 {
+			t.Errorf("%v: %v, %v", v, got, err)
+		}
+	}
+	for _, v := range []any{"play the radio", 7, map[string]any{"card": "radio_play"}} {
+		if _, err := Steps(v); err == nil {
+			t.Errorf("CONTROL: %v passed as steps", v)
+		}
+	}
+}
+
+// A time of day given as what to watch is the moment itself. CONTROL: another time beside it, or a name, is not.
+func TestATimeOfDayIsNothingToWatch(t *testing.T) {
+	h := &Host{Read: func(string) (sw.Var, bool) { return sw.Var{}, false }}
+	steps := []any{map[string]any{"card": "radio_play"}}
+	for _, a := range []map[string]any{{"at": "15:04", "on": "15:04"}, {"on": "15:04"}} {
+		a["name"], a["every"], a["steps"] = "Radio", "daily", steps
+		if d, err := h.parse(a); err != nil || d.When.At != "15:04" || d.When.Key != "" {
+			t.Errorf("%v: %+v, %v", a, d, err)
+		}
+	}
+	for _, a := range []map[string]any{{"at": "15:04", "on": "16:00"}, {"at": "15:04", "on": "garden.gate"}} {
+		a["name"], a["steps"] = "Radio", steps
+		if _, err := h.parse(a); err == nil {
+			t.Errorf("CONTROL: %v is a moment", a)
+		}
 	}
 }
