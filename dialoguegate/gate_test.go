@@ -357,9 +357,9 @@ func TestAnyToolOfHersMadeOnWordsToSomeoneElseIsNotRun(t *testing.T) {
 
 // A TURN WHOSE BEGINNING WAS NOT HEARD (her dialogue's "missed_start": the device's microphone opened in the middle of
 // its sound): the fact is the turn's, and it is written with each claim made from that turn, so that her log says
-// which deeds were read from a sentence without its beginning. It decides nothing yet: the request is committed
-// and its quote is read as heard, as today. CONTROLS: a turn without the word, and one with it said false: no
-// claim carries it; and the fact does not pass to the next turn.
+// which deeds were read from a sentence without its beginning. The request is committed, and its quote is "none"
+// though its words were heard, so her rules ask. CONTROLS: a turn without the word, and one with it said false: no
+// claim carries it and the quote is "heard"; and the fact does not pass to the next turn.
 func TestAClaimSaysThatItsTurnsBeginningWasNotHeard(t *testing.T) {
 	var claims []map[string]any
 	s := &sink{}
@@ -380,7 +380,11 @@ func TestAClaimSaysThatItsTurnsBeginningWasNotHeard(t *testing.T) {
 		}
 		g.Observe(ev)
 		call(g, f, map[string]any{"intent": "ON", "act": "request", "evidence": words})
-		if last(s) != Committed || s.verdicts[len(s.verdicts)-1]["quote"] != "heard" {
+		want := "heard"
+		if e["missed_start"] == true {
+			want = "none" // its beginning was lost: her rules ask (unheard)
+		}
+		if last(s) != Committed || s.verdicts[len(s.verdicts)-1]["quote"] != want {
 			t.Fatalf("%q: %v", words, s.verdicts[len(s.verdicts)-1])
 		}
 	}

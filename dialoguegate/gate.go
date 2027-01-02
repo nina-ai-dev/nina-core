@@ -47,9 +47,8 @@ type Turn struct {
 	At          float64           `json:"at"`
 	Heard       string            `json:"heard,omitempty"` // what the person heard of her before (a cut's part), when interrupted
 	// MissedStart: the device's microphone opened in the middle of this turn's sound (her dialogue's "missed_start"):
-	// Words lack the turn's beginning. A fact of the turn, written with each claim made from it; what a request read
-	// from such a turn may do is her rules' to say, and until they have a reading for it, it is read as any other
-	// (quoteOf).
+	// Words lack the turn's beginning. A fact of the turn, written with each claim made from it; a request read from
+	// such a turn has no quote that counts ("none"), so her rules ask (quoteOf).
 	MissedStart bool `json:"missed_start,omitempty"`
 	// Spent: her registry took the turn's words as the answer to her open question (core ConfirmFrom): the turn is
 	// that answer and asks for nothing else
@@ -737,12 +736,12 @@ func refusal(v Verdict, p Proposal) map[string]any {
 
 // quoteOf: "heard" when the interpreter gave words for its call and they were said in the turn; else "none" (no
 // quote: the reading is the interpreter's alone; held for the person's yes by her rules, mild or lasting). A turn
-// whose beginning was not heard (Turn.MissedStart) is read as any other here: the fact is in her log with the claim,
-// to be counted first; a reading of its own waits for her rules to have it (nina-narratives dialogue: provenance).
+// whose beginning was not heard (Turn.MissedStart) is "none" too, whatever words it has: what was lost may have
+// changed them ("no", "in the back"), and a wish that names no seat is taken as the driver's, so her rules ask.
 func (g *Gate) quoteOf(t *Turn, p Proposal) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if t != nil && strings.TrimSpace(p.Evidence) != "" && t.hears(p.Evidence) {
+	if t != nil && !t.MissedStart && strings.TrimSpace(p.Evidence) != "" && t.hears(p.Evidence) {
 		return "heard"
 	}
 	return "none"
