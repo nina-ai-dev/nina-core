@@ -17,10 +17,6 @@ import (
 // here: a variable the world lacks, a card she has not, a reading that variable never has. Under the lock.
 func (h *Host) parse(a map[string]any) (*Def, error) {
 	d := &Def{Name: str(a["name"])}
-	if d.Name == "" {
-		return nil, fmt.Errorf("the routine has no name")
-	}
-	d.ID = slug(d.Name)
 	at, every, on := str(a["at"]), str(a["every"]), str(a["on"])
 	if clock.MatchString(on) && (at == "" || at == on) { // a time of day is no thing to watch: it is the moment itself
 		at, on = on, ""
@@ -116,7 +112,28 @@ func (h *Host) parse(a map[string]any) (*Def, error) {
 	if d.Steps[len(d.Steps)-1].Card == "" {
 		return nil, fmt.Errorf("the routine ends on a wait")
 	}
+	if slug(d.Name) == "" {
+		d.Name = unnamed(*d)
+	}
+	d.ID = slug(d.Name)
 	return d, nil
+}
+
+// unnamed is the name of a routine that nobody gave one: its first deed and its moment, "radio play at 07:00, daily". The
+// same routine asked for again has the same name, and the card shows it for the person to change before the yes. Until
+// 2 January 2027 such a proposal was refused, and a person who had said all of it was told that something was not here.
+func unnamed(d Def) string {
+	for _, st := range d.Steps {
+		if st.Card == "" {
+			continue
+		}
+		words := strings.ReplaceAll(strings.TrimPrefix(st.Card, "home_"), "_", " ")
+		if verb := strings.ToLower(str(st.Args["intent"])); verb != "" {
+			words += " " + strings.ReplaceAll(verb, "_", " ")
+		}
+		return words + " " + Moment(Def{When: d.When})
+	}
+	return Moment(Def{When: d.When})
 }
 
 // clock is a time of day as a call gives it.

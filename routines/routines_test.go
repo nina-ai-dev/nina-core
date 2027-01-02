@@ -591,3 +591,38 @@ func TestATimeOfDayIsNothingToWatch(t *testing.T) {
 		}
 	}
 }
+
+// A routine that nobody gave a name has one made of its first deed and its moment: the same each time it is asked for.
+// CONTROL: a name that was given is kept, another hour or another deed is another routine, and no steps is still refused.
+func TestARoutineWithoutANameHasOneMade(t *testing.T) {
+	h := &Host{Read: func(string) (sw.Var, bool) { return sw.Var{}, false }}
+	ask := func(name any, at, card string) *Def {
+		a := map[string]any{"at": at, "every": "daily", "steps": []any{map[string]any{"wait": 1.0}, map[string]any{"card": card}}}
+		if name != nil {
+			a["name"] = name
+		}
+		d, err := h.parse(a)
+		if err != nil {
+			t.Fatalf("%v at %s: %v", name, at, err)
+		}
+		return d
+	}
+	first := ask(nil, "17:18", "radio_play")
+	if first.Name != "radio play at 17:18, daily" || first.ID != slug(first.Name) {
+		t.Errorf("made %q, %q", first.Name, first.ID)
+	}
+	for _, empty := range []any{"", "  ", "…"} {
+		if d := ask(empty, "17:18", "radio_play"); d.ID != first.ID {
+			t.Errorf("%q made %q, not the same routine", empty, d.Name)
+		}
+	}
+	if d := ask("Morning radio", "17:18", "radio_play"); d.Name != "Morning radio" || d.ID != "morning_radio" {
+		t.Errorf("CONTROL: the given name became %q", d.Name)
+	}
+	if ask(nil, "18:18", "radio_play").ID == first.ID || ask(nil, "17:18", "radio_stop").ID == first.ID {
+		t.Error("CONTROL: two routines share a made name")
+	}
+	if _, err := h.parse(map[string]any{"at": "17:18"}); err == nil {
+		t.Error("CONTROL: a routine that does nothing passed")
+	}
+}
