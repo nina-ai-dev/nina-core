@@ -110,7 +110,8 @@ type loopState struct {
 	askedN      int
 	wordsDue    map[levelKey]string // a person's level words not yet told her director (evidence.go: rules.keep)
 	advice      []adviceRow         // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
-	shown       string              // the context line as last given
+	render      publications
+	shown       string // the context line as last given
 	vocab       *loopVocab
 }
 
@@ -2141,6 +2142,7 @@ func (k *Core) loopShow() {
 	if k.View == nil {
 		return
 	}
+	k.loop.render.mu.Lock()
 	now := k.Cfg.Now()
 	var said, held, open []string
 	stands, ends := k.loopStanding()
@@ -2231,11 +2233,12 @@ func (k *Core) loopShow() {
 	}
 	if text == k.loop.shown || k.loop.shown == "" && len(parts) == 0 {
 		k.loop.mu.Unlock()
+		k.loop.render.mu.Unlock()
 		return
 	}
 	k.loop.shown = text
 	k.loop.mu.Unlock()
-	k.View.Deliver(view.Line{Source: view.Service, Key: "rules", Text: text})
+	k.loop.render.send(func() { k.View.Deliver(view.Line{Source: view.Service, Key: "rules", Text: text}) })
 }
 
 func (k *Core) loopLog(kind string, d map[string]any) {

@@ -72,10 +72,36 @@ var confirmLabels = map[string]string{ConfirmYes: "Yes, this once", ConfirmNo: "
 
 type closing struct{ state, chosen, by string }
 
+// Render changes in snapshot order. A callback can itself cause another
+// change, so let the current publisher drain the queue outside the lock.
+type publications struct {
+	mu      sync.Mutex
+	pending []func()
+}
+
+// send is called with mu held and returns with it released.
+func (p *publications) send(f func()) {
+	p.pending = append(p.pending, f)
+	if len(p.pending) > 1 {
+		p.mu.Unlock()
+		return
+	}
+	for len(p.pending) > 0 {
+		next := p.pending[0]
+		p.mu.Unlock()
+		next()
+		p.mu.Lock()
+		p.pending[0] = nil
+		p.pending = p.pending[1:]
+	}
+	p.mu.Unlock()
+}
+
 type cardViews struct {
-	mu   sync.Mutex
-	open map[string]CardView // by card and generation
-	shut map[string]closing  // why a card closes, marked before it does
+	render publications
+	mu     sync.Mutex
+	open   map[string]CardView // by card and generation
+	shut   map[string]closing  // why a card closes, marked before it does
 }
 
 func viewKey(card, generation string) string { return card + "\x00" + generation }
@@ -236,6 +262,7 @@ func (k *Core) publishViews() {
 	if k.Cfg.OnCard == nil {
 		return
 	}
+	k.views.render.mu.Lock()
 	now := k.Cfg.Now()
 	cur := k.openViews()
 	var send, shut []CardView
@@ -291,9 +318,11 @@ func (k *Core) publishViews() {
 	}
 	slices.SortStableFunc(shut, asked)
 	slices.SortStableFunc(send, asked)
-	for _, v := range append(shut, send...) { // the closed first: a newer card is told after the one it replaces
-		k.Cfg.OnCard(v)
-	}
+	k.views.render.send(func() {
+		for _, v := range append(shut, send...) { // the closed first: a newer card is told after the one it replaces
+			k.Cfg.OnCard(v)
+		}
+	})
 }
 
 func sameView(a, b CardView) bool {
