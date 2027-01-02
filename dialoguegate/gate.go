@@ -139,6 +139,7 @@ type Gate struct {
 	// host's that keeps such wishes): the call is not made, and is told this. "": nothing is against it. nil: no host
 	// keeps any.
 	NotNow func(tool, words, evidence string) string
+	goOn   string     // a note of the host's that is no turn of its own (GoesOn)
 	turned *sync.Cond // a turn spent, or the current turn changed (becameOf)
 	// Reads: the voice's reads offered now (tools that change nothing: her calendar, her news, the web, the home's
 	// read…). A question's call that comes back refused carries them (ReadsField), so the voice calls the read that
@@ -212,11 +213,13 @@ func (g *Gate) Observe(e map[string]any) {
 		if id == "" {
 			return
 		}
+		note, _ := e["note"].(bool)
+		if g.goneOn(note, str(e["text"])) {
+			return
+		}
 		g.n++
 		t := &Turn{ID: fmt.Sprintf("%d.%s", g.n, id), Live: id, Words: str(e["text"]), At: g.now()}
-		if n, _ := e["note"].(bool); n {
-			t.Note = true
-		}
+		t.Note = note
 		if c := str(e["context"]); c != "" {
 			t.Heard = c
 		}
@@ -252,7 +255,7 @@ func (g *Gate) Observe(e map[string]any) {
 	case "barge_in":
 		g.choices.pending, g.choices.reply = nil, ""
 	case "sleep", "program_sleep":
-		g.cur = nil
+		g.cur, g.goOn = nil, ""
 		g.turnedCond().Broadcast()
 		g.choices.pending = nil
 		g.choices.delivered = nil
