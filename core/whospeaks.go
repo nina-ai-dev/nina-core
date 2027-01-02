@@ -88,10 +88,77 @@ func (d placedDirector) QuestionFired(atoms ...string) (out []string, fired []on
 	if asking {
 		d.k.turned = turnedAway(fired)
 	}
+	if d.k.Cfg.Car != nil && d.k.Cfg.Concluded != nil {
+		for _, x := range fired {
+			d.k.Cfg.Concluded(slices.Clone(x.Produce), sentenceOf(x))
+		}
+	}
 	if len(added) > 0 {
 		out = slices.DeleteFunc(slices.Clone(out), func(a string) bool { return slices.Contains(added, a) })
 	}
 	return out, fired, err
+}
+
+// unwrittenDirector is the innermost of a car's: it adds the host's readings that no log may have (Config.TurnReadings),
+// beneath her kept memory, which writes each question with all it was told, and beneath her link; the row her runtime
+// writes of the question has them taken out (written). A question asked again
+// at a start is told them as they are then, where they are not known yet. Only what her rules know is told, and none of
+// it is handed back. It stands under a home's rules alone: a core without one writes down the ground rules it fired.
+type unwrittenDirector struct {
+	k     *Core
+	inner ontolink.Director
+}
+
+// tellsUnwritten puts it in front of her director, before anything is kept.
+func (k *Core) tellsUnwritten() {
+	if k.gate != nil && k.Cfg.Car != nil && k.Cfg.TurnReadings != nil {
+		k.hold(func() { k.gate.L.D = unwrittenDirector{k, k.gate.L.D} })
+	}
+}
+
+func (d unwrittenDirector) Question(atoms ...string) ([]string, error) {
+	out, _, err := d.QuestionFired(atoms...)
+	return out, err
+}
+
+func (d unwrittenDirector) QuestionFired(atoms ...string) (out []string, fired []ontolink.Fired, err error) {
+	added := d.k.knownOnly(d.k.Cfg.TurnReadings(whereAsked(atoms, d.k.place), slices.ContainsFunc(atoms, asks)))
+	atoms = append(slices.Clone(atoms), added...)
+	d.k.unwritten = added
+	defer func() { d.k.unwritten = nil }()
+	if fd, ok := d.inner.(ontolink.FiredDirector); ok {
+		out, fired, err = fd.QuestionFired(atoms...)
+	} else {
+		out, err = d.inner.Question(atoms...)
+	}
+	return d.k.written(out), fired, err
+}
+
+// written: a question's atoms without those no log may have. Her director is held.
+func (k *Core) written(atoms []string) []string {
+	return slices.DeleteFunc(slices.Clone(atoms), func(a string) bool { return slices.Contains(k.unwritten, a) })
+}
+
+// whereAsked: where a question's voice came from: the reading it brings itself (Held, TellAsked), else the turn's.
+func whereAsked(atoms []string, from string) string {
+	for word, a := range askerPlaces {
+		if slices.Contains(atoms, a) {
+			return word
+		}
+	}
+	if from == "" {
+		return dialoguegate.FromUnknown
+	}
+	return from
+}
+
+// sentenceOf: a fired rule's own sentence for a person, its slots bound; one in brackets is none.
+func sentenceOf(x ontolink.Fired) string {
+	s := strings.TrimSpace(x.Line)
+	if strings.HasPrefix(s, "(") {
+		return ""
+	}
+	return s
 }
 
 // turnedAway: the sentence of the rule that turned the asking away, its slots bound ("" none, or one in brackets,
@@ -99,7 +166,7 @@ func (d placedDirector) QuestionFired(atoms ...string) (out []string, fired []on
 func turnedAway(fired []ontolink.Fired) string {
 	for _, x := range fired {
 		if slices.ContainsFunc(x.Produce, func(p string) bool { return strings.HasPrefix(p, "turned_away(") }) {
-			if s := strings.TrimSpace(x.Line); !strings.HasPrefix(s, "(") {
+			if s := sentenceOf(x); s != "" {
 				return s
 			}
 		}

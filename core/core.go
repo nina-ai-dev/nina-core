@@ -215,6 +215,15 @@ type Config struct {
 	// is read (the car's: level_by, unread, going_on, at, still, road, suspected). Each passes knownOnly with the
 	// others; a level_by and an unread are made to agree with the level that stands (hostReadings). Nil: none.
 	HostReadings func() []string
+	// TurnReadings: in a car, a host's readings that no log may have: who is there, whether the one who speaks has a
+	// known place. from is where the turn behind the question came from (dialoguegate's word; unknown for what no voice
+	// is behind), person whether somebody asks. Given to her director beneath her link and her kept memory, which write
+	// down what a question was told; with a home's rules alone. Called with her director held: it only looks. Nil: none.
+	TurnReadings func(from string, person bool) []string
+	// Concluded: in a car, what each rule that a question fired has made, and its own sentence with its slots bound (""
+	// for one that has none to say: none, or one in brackets). Every question's, one told late too. Called with her
+	// director held: it only takes note. Nil: nobody hears it.
+	Concluded func(made []string, sentence string)
 	// MayOffer checks the moment before offering or saving an unsolicited idea.
 	// Nil leaves the host's ordinary quiet and presence checks in charge.
 	MayOffer func(*Core) bool
@@ -229,6 +238,7 @@ type Core struct {
 	look                   string      // the car's state as the asking itself says it, an atom (car.go tellLooked; her director held)
 	turned                 string      // the sentence of the rule that turned the last asking away (whospeaks.go; her director held)
 	place                  string      // where the turn being asked about came from (whospeaks.go; her director held)
+	unwritten              []string    // what the question being asked was told that no log may have (whospeaks.go; her director held)
 	doubts                 doubtBook   // the deeds her rules doubted, to be asked on her card (deed.go HoldDoubted)
 	late                   lateAnswers // the person's requests left pending by her voice's call: their outcome owed to them (late.go)
 	keep                   keeping     // rules.keep (keep.go)
@@ -802,6 +812,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 	if err != nil {
 		return err
 	}
+	k.tellsUnwritten()
 	if c.RulesKeep && k.gate != nil {
 		if err := k.startKeeping(); err != nil {
 			return err
@@ -1808,6 +1819,14 @@ func (k *Core) tick(kind string, f map[string]any) {
 	case "gate", "tick-question", "tick-held":
 		// the gate's own rows (what it turned back, held, or could not ask), and the questions its director was asked:
 		// with the gate only, in a stream of their own (never "call", which is the person's habits)
+		if kind == "tick-question" && len(k.unwritten) > 0 {
+			f = maps.Clone(f)
+			for _, of := range []string{"atoms", "left"} {
+				if atoms, ok := f[of].([]string); ok {
+					f[of] = k.written(atoms)
+				}
+			}
+		}
 		k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", f, 1)
 	}
 	if kind == "tick-relay" && f["what"] == "goal" && k.Tasks != nil {
