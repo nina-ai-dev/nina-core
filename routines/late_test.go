@@ -166,3 +166,23 @@ func TestAnOldSwitchCannotKeepANewDraft(t *testing.T) {
 		t.Fatal("the spoken yes did not accept the draft")
 	}
 }
+
+func TestForgettingCancelsOnlyTheMatchingRevision(t *testing.T) {
+	for _, name := range []string{"morning", "evening"} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, nil)
+			for _, id := range []string{"morning", "evening"} {
+				r.ask("PROPOSE", map[string]any{"name": id, "at": "07:30", "every": "weekdays", "steps": warm})
+				r.ask("KEEP", map[string]any{"name": id})
+			}
+			r.ask("CHANGE", map[string]any{"name": "morning", "at": "07:00", "every": "weekdays", "steps": warm})
+			r.ask("FORGET", map[string]any{"name": name})
+			for _, host := range []*rig{r, newRig(t, r.log)} {
+				d, ok := host.h.Draft()
+				if ok != (name == "evening") || (ok && d.Name != "morning") {
+					t.Errorf("draft after forgetting %s: %q, present %v", name, d.Name, ok)
+				}
+			}
+		})
+	}
+}

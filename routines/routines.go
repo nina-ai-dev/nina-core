@@ -266,6 +266,9 @@ func (h *Host) apply(e Event) {
 		}
 	case "retired":
 		delete(h.defs, e.ID)
+		if h.draft != nil && h.draft.ID == e.ID {
+			h.draft = nil
+		}
 	case "started":
 		if n, err := strconv.Atoi(strings.TrimPrefix(e.Run, "r")); err == nil { // the log's, however many it had
 			for len(h.names) < n {
