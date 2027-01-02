@@ -2115,9 +2115,24 @@ func (k *Core) loopSearch(q, l string) {
 		if t.Err != nil {
 			d["error"] = t.Err.Error()
 		}
+		if t.Err == nil {
+			k.searchedOut(q, l)
+		}
 		k.loopLog("searched", d)
 		k.pursuitFailed("question", q, l, t.Err)
 	}()
+}
+
+// searchedOut: her search came to its end, not for want of its model, and the question it was for still stands: what it
+// looked at is ruled out, and nothing looks any further. Her rules are told of rounds that bring nothing until they give
+// the question up (their patience for it, a few rounds at most) or say that it waits for a person. Until then it stood
+// open with nobody at it.
+func (k *Core) searchedOut(q, l string) {
+	for range 4 {
+		if verdict, _, _ := k.pursuitRound("question", q, l, ""); verdict != "go_on" {
+			return
+		}
+	}
 }
 
 // loopShow: one context line of what stands: what was said, what is wanted, what her rules hold, her open ideas.
