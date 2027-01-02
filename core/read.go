@@ -22,7 +22,7 @@ const homeReadDescription = "Read the home as it is now, from the home's own mod
 
 // homeReadTool: home_read as one of her tools (Bound: it only reads).
 func (k *Core) homeReadTool() tasks.Tool {
-	return tasks.Tool{Name: "home_read", Description: homeReadDescription, Bound: true,
+	return tasks.Tool{Name: "home_read", Read: true, Description: homeReadDescription, Bound: true,
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"about": map[string]any{"type": "string", "description": "a room, a device or a quality; empty for everything"}}},
 		Call: func(_ context.Context, args map[string]any) (string, string) {

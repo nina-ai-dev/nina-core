@@ -215,6 +215,9 @@ type Config struct {
 	// is read (the car's: level_by, unread, going_on, at, still, road, suspected). Each passes knownOnly with the
 	// others; a level_by and an unread are made to agree with the level that stands (hostReadings). Nil: none.
 	HostReadings func() []string
+	// MayOffer checks the moment before offering or saving an unsolicited idea.
+	// Nil leaves the host's ordinary quiet and presence checks in charge.
+	MayOffer func(*Core) bool
 	// Late: a host that tells her director an occasion of its own (Tell) hears here, one by one, what is concluded of
 	// something that was told late, her director having been busy (latesay.go). Nil: nobody hears it.
 	Late func(atom string)
@@ -231,6 +234,7 @@ type Core struct {
 	keep                   keeping     // rules.keep (keep.go)
 	mbr                    memberHost  // her host under rules.keep (member.go)
 	again                  againHost   // her again-guards under rules.keep (again.go)
+	routineRequest         sync.Mutex  // the proposal flags and their matching command belong to one caller
 	redraw                 sync.Mutex  // her settings' drawing, asked by a plugin's change (WhatsAppChanged)
 	redrawing, redrawAgain bool
 
@@ -518,7 +522,11 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 				}
 				eh.Start = func(goal string, payload map[string]any) {
 					if k.Tasks != nil {
-						said(k.Tasks.Delegate(goal, "important").ID, payload, "")
+						ctx := context.Background()
+						if who, ok := payload["task_request"].(taskRequest); ok {
+							ctx = tasks.WithRequester(ctx, who.by)
+						}
+						said(k.Tasks.DelegateContext(ctx, goal, "important").ID, payload, "")
 					}
 				}
 				eh.Steer = func(words string, payload map[string]any) {
@@ -715,6 +723,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		tc.Tools = append(k.HomeToolsFrom(FromTask), tc.Tools...)
 		tc.World, tc.Log, tc.Now = k.WorldLines, c.Log, c.Now
 		tc.Recall = k.Earlier
+		tc.NoDeed = k.NoDeed
 		tc.Round = k.taskRound                                                                // a task that is a pursuit's body hears her rules after each step (pursuit.go)
 		tc.Note = func(level, text string) { k.View.Say("tasks", level, text, onHerScreens) } // her task's answer is on them
 		if k.Tasks, err = tasks.New(tc); err != nil {
@@ -1183,7 +1192,7 @@ func (k *Core) due(d sw.Sched) {
 		k.routine(d.Slot)
 	case routines.Owner:
 		if k.Routines != nil {
-			k.Routines.Due(d.Slot)
+			k.Routines.DueAt(d.Slot, d.At)
 		}
 	case held.Owner:
 		if k.Held != nil {
@@ -1249,7 +1258,7 @@ func (k *Core) RoutineButton(arg string) (metishome.Outcome, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	o := k.Call(metishome.WithRole(ctx, FromPanel), "home_routines", map[string]any{"intent": intent, "name": strings.TrimSpace(id), "by": "the person, on her screen"})
+	o := k.Call(metishome.WithRole(ctx, FromPanel), "home_routines", map[string]any{"intent": intent, "name": strings.TrimSpace(id), "by": "the person, on her screen", "kept_only": true})
 	if o.Status != "done" {
 		if o.Text == "" {
 			o.Text = "the routine: " + o.Status
@@ -1893,9 +1902,13 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 			args = maps.Clone(args) // whose yes it is, and the words it was said in: kept with the routine
 			args["by"], args["turn"] = "the person", k.lastSaid(ctx)
 		}
+		k.routineRequest.Lock()
+		defer k.routineRequest.Unlock()
 		k.Routines.Before(args)
 		out := k.Home.Call(ctx, tool, k.placed(ctx, args))
-		if why := k.Routines.Why(); why != "" && out.Status == "refused" {
+		if why := k.Routines.Why(); why != "" && out.Status == "refused" && k.Routines.Barred() {
+			out.Text = why // where she is, a routine may not hold that step: said plainly, and nothing beside it
+		} else if why != "" && out.Status == "refused" {
 			out.Text = strings.TrimSpace(out.Text + " (" + why + ")")
 		} else if told := k.Routines.Told(args); told != "" && out.Status == "done" {
 			out.Text = strings.TrimSpace(out.Text + " " + told) // the routine itself, for her to say in her own words
@@ -2323,12 +2336,24 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		params := withIt(sharedOnce(t.Function.Parameters))
 		if name == "home_escalate" { // its goal's words carry "it" (goalWithIt); the hand-over takes no thing
 			params = sharedOnce(t.Function.Parameters)
+			if from == FromVoice && k.Cfg.Seats != nil {
+				params = withTaskStop(params)
+				description += " STOP takes back the task before you, or the latest one. No goal needed."
+			}
 		}
 		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: params,
 			Domain: strings.TrimPrefix(name, "home_"),
 			Bound:  true, // her rules are asked, with the force of the turn (below)
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
 				// "cancel it": what is before them, as her rules say (core/attention.go homeIt)
+				if name == "home_escalate" && from == FromVoice && k.Cfg.Seats != nil {
+					role, by := k.asksFrom()
+					if strings.EqualFold(argText(args, "intent"), "STOP") {
+						return k.takeTaskBack(ctx, role, by)
+					}
+					args = maps.Clone(args)
+					args["task_request"] = taskRequest{by: by}
+				}
 				args, itAsk := k.homeIt(strings.TrimPrefix(name, "home_"), args)
 				if itAsk != "" {
 					return "refused", itAsk

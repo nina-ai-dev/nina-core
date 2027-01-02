@@ -69,6 +69,7 @@ type Tool struct {
 	// rules with the force of the turn behind the task (a home tool, a plugin's tool tied by its adapter). A task
 	// that only reads (WithReading) is given these tools and no other.
 	Bound bool
+	Read  bool // reports information only, so a failed read is not a refused action
 	// Asked: a read her voice makes only on the person's question or request, never on a remark: one that answers
 	// anything (the web), so that small talk would become a search woven into her reply (the user, 2026-12-19: "anything
 	// what I say, she do the search and mix the result from the search into conversation"). Her voice's gate judges it
@@ -163,7 +164,8 @@ type Config struct {
 	Thinking string
 	// Gate: the dialogue gate's side plugin on pi's BeforeToolCall (dialoguegate.Gate.TaskCall): a
 	// task's step is Nina's proposal, its source the turn that asked for the task; nil: none
-	Gate func(task, tool string, args map[string]any) (block bool, reason string)
+	Gate   func(task, tool string, args map[string]any) (block bool, reason string)
+	NoDeed func(tool string, args map[string]any) bool // reading intents of a mixed card
 }
 
 // Runner holds the running tasks.
@@ -219,7 +221,9 @@ type Task struct {
 	pending           map[string]bool   // its calls answered pending, by package
 	waiting           map[string]string // its calls still waiting on the person: their own words, by package (or tool)
 	named             map[string]bool   // what its calls named (their string arguments, lower case)
-	refusedOn         map[string]bool   // … in a call the rules refused (a unit not yet confirmed: worth a retry)
+	requester         string
+	outcomes          receipts
+	refusedOn         map[string]bool // … in a call the rules refused (a unit not yet confirmed: worth a retry)
 	Done              chan struct{}
 	start             int   // the chain's model it began with (pick)
 	chain             []alt // the chain when it began (her screens may change the runner's meanwhile)
@@ -384,6 +388,7 @@ func (r *Runner) DelegateContext(ctx context.Context, goal, level string) *Task 
 	r.n++
 	t := &Task{ID: fmt.Sprintf("task%d", r.n), Goal: goal, Level: level, used: map[string]bool{}, named: map[string]bool{}, refusedOn: map[string]bool{},
 		pending: map[string]bool{}, waiting: map[string]string{}, Done: make(chan struct{})}
+	t.requester, _ = ctx.Value(requesterKey{}).(string)
 	t.reading = Reading(ctx)
 	t.only, _ = ctx.Value(onlyKey{}).(string)
 	r.live[t.ID] = t
@@ -441,15 +446,16 @@ func (r *Runner) SteerTask(id, words string) bool {
 func (r *Runner) StopTask(id string) bool {
 	r.mu.Lock()
 	t := r.live[id]
-	if t != nil {
-		t.withdrawn.Store(true)
-	}
-	r.mu.Unlock()
-	if t == nil || t.Agent == nil {
+	if t == nil || t.withdrawn.Swap(true) {
+		r.mu.Unlock()
 		return false
 	}
+	a := t.Agent
+	r.mu.Unlock()
 	r.log("stopped", id, map[string]any{"by": "person"})
-	go t.Agent.Abort()
+	if a != nil {
+		go a.Abort()
+	}
 	return true
 }
 
@@ -608,11 +614,17 @@ func modelKey(m *ai.Model) string { return string(m.Provider) + "/" + m.ID }
 
 // gate: the dialogue gate's hook for the task's tool calls (nil without one).
 func (r *Runner) gate(t *Task) agent.BeforeToolCallFunc {
-	if r.cfg.Gate == nil {
-		return nil
-	}
 	return func(_ context.Context, c agent.BeforeToolCallContext) *agent.BeforeToolCallResult {
+		if t.withdrawn.Load() {
+			return &agent.BeforeToolCallResult{Block: true, Reason: "The person stopped this task."}
+		}
+		if r.cfg.Gate == nil {
+			return nil
+		}
 		if block, why := r.cfg.Gate(t.ID, c.ToolCall.Name, c.Args); block {
+			r.mu.Lock()
+			t.outcomes.record(c.ToolCall.Name, c.Args, "refused", why)
+			r.mu.Unlock()
 			return &agent.BeforeToolCallResult{Block: true, Reason: why}
 		}
 		return nil
@@ -631,7 +643,7 @@ func (r *Runner) now() float64 {
 
 // agent gives the task its agent (its model can change during the run: run's fallbacks).
 func (r *Runner) agent(t *Task, m *ai.Model) {
-	t.Agent = agent.NewAgent(agent.AgentOptions{
+	a := agent.NewAgent(agent.AgentOptions{
 		InitialState: &agent.AgentState{SystemPrompt: r.cfg.System, Model: m, Tools: r.tools(t), ThinkingLevel: agent.ThinkingLevel(r.thinking())},
 		GetApiKey:    r.keyOf,
 		// the free tier's 503 "high demand" is transient: pi backs off (Retry-After honoured); twice,
@@ -740,6 +752,9 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 			return out
 		},
 	})
+	r.mu.Lock()
+	t.Agent = a
+	r.mu.Unlock()
 	t.Agent.Subscribe(func(_ context.Context, e agent.AgentEvent) error {
 		t.last.Store(time.Now().UnixNano())
 		switch e.Type {
@@ -969,6 +984,9 @@ func (r *Runner) run(parent context.Context, t *Task) {
 	}
 	r.mu.Lock()
 	delete(r.live, t.ID)
+	if t.withdrawn.Load() {
+		t.Err = ErrTurnLimit
+	}
 	r.mu.Unlock()
 	f := map[string]any{"result": t.Result, "turns": t.Turns, "calls": t.Calls, "steered": t.Steered, "followed": t.Followed}
 	if held != "" {
@@ -1009,6 +1027,8 @@ func (r *Runner) run(parent context.Context, t *Task) {
 	if w := waitingNote(t); w != "" { // waiting on the person: said as asked, never as done, whatever its answer says
 		f["answered"], t.Result = t.Result, w
 		f["waiting"] = true
+	} else if reason := t.outcomes.hold(t.Result, r.cfg.Mech.Account); reason != "" {
+		t.Result, f["result"], f["unsupported"] = reason, reason, true
 	}
 	r.mu.Unlock()
 	r.log("done", t.ID, f)
@@ -1072,12 +1092,22 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 				}
 				r.mu.Unlock()
 				ctx = WithTask(nlog.WithDiagnostics(ctx, r.cfg.Log, r.cfg.Now), t.ID)
+				read := tl.Read || r.cfg.NoDeed != nil && r.cfg.NoDeed(tl.Name, params)
+				// A stop while an earlier call of this batch was running wins here too.
+				if t.withdrawn.Load() {
+					return agent.AgentToolResult{}, context.Canceled
+				}
 				status, text := tl.Call(ctx, params)
 				if safe := display.Result(status, text); safe != text {
 					nlog.ReportDiagnostic(ctx, "task tool", tl.Name, text)
 					text = safe
 				}
 				r.mu.Lock()
+				if read {
+					t.outcomes.read = true
+				} else {
+					t.outcomes.record(tl.Name, params, status, text)
+				}
 				w := tl.Domain // what it waits on, in the call's words: by package, else by tool; its latest call speaks for it
 				if w == "" {
 					w = tl.Name

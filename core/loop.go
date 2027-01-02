@@ -1828,6 +1828,9 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 // while nobody is there or quiet is asked, and said when somebody comes in or a conversation opens (loopSayKept).
 // shown: the idea for the person, should her voice not say it (shownIdea).
 func (k *Core) loopOffer(key, words, why, shown string) string {
+	if k.Cfg.MayOffer != nil && !k.Cfg.MayOffer(k) {
+		return "not offered"
+	}
 	now := k.Cfg.Now()
 	note := "Your home's rules have an idea of their own (" + why + "): " + words + ". Say it to the person in a sentence " +
 		"with the reason; do nothing before they say yes."

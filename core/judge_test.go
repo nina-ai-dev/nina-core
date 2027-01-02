@@ -1181,3 +1181,41 @@ func TestAJudgeDeclaredByFamiliesIsAsked(t *testing.T) {
 		t.Errorf("her log: %v", rows[len(rows)-1])
 	}
 }
+
+// A step of a routine that calls an installed package's card is asked of her director as a routine's step, whoever
+// spoke last: the role is the call's, not the seat's.
+func TestAPackagesStepOfARoutineIsAskedAsStanding(t *testing.T) {
+	k, _, w := judgedRadio(t)
+	k.HeardFrom("second")
+	for from, want := range map[string]string{FromStanding: FromStanding, FromVoice: Owner} {
+		playAs(k, from, "front", dialoguegate.Request, "t1|play something")
+		var role any
+		k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			var d map[string]any
+			if e.Kind == "package-call" && json.Unmarshal(e.Data, &d) == nil {
+				role = d["role"]
+			}
+			return nil
+		}, "ontology")
+		if role != want {
+			t.Errorf("from %s: asked of her director as %v, want %s", from, role, want)
+		}
+	}
+	if f := w.last(); f == nil {
+		t.Error("its judge was not asked")
+	}
+}
+
+func TestWhatAPackagesVerbIsToTheAgency(t *testing.T) {
+	k, _, _ := judgedRadio(t)
+	for _, c := range []struct {
+		pkg, verb string
+		want      []PackageDeed
+		known     bool
+	}{{"nothing", "PLAY", nil, false}, {"web_radio", "NOTHING", nil, false}, {"warden", "WARDEN_LOOK", nil, true},
+		{"web_radio", "RADIO_PLAY", []PackageDeed{{"begin", "music"}}, true}} {
+		if got, known := k.PackageDeeds(c.pkg, c.verb); known != c.known || !slices.Equal(got, c.want) {
+			t.Errorf("%s %s: %v %v", c.pkg, c.verb, got, known)
+		}
+	}
+}

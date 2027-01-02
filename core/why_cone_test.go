@@ -43,7 +43,7 @@ func TestAnUnknownConeStopStopsTheStart(t *testing.T) {
 }
 
 // A real act, with the real Service.Why and the cone on by default: the log says the cone was read, for that run,
-// row and rule. After a restart of the act's domain (a reload: a new run), the same act falls back to the window.
+// row and rule. After a restart of the act's domain (a new run), the same act falls back to the window.
 func TestARealActThroughTheCone(t *testing.T) {
 	r := newRig(t, tasks.All)
 	k := r.k
@@ -93,9 +93,21 @@ func TestARealActThroughTheCone(t *testing.T) {
 	if w := way(); w["way"] != "cone" || w["run"] != run || !strings.Contains(prompt, "# What led to it, inside "+dom) {
 		t.Fatalf("way %v, prompt:\n%s", w, prompt)
 	}
-	k.Home.Reload([]string{dom}, "the test: a restart of the act's domain")
-	k.Explain.WhyOf(context.Background(), "Why?", act)
+	// A composed member may reject an individual hot reload. Start the
+	// composition again on the same ledger and verify the run changed.
+	r.stop()
+	rigLog = r.log
+	defer func() { rigLog = "" }()
+	ask := k.Explain.Ask
+	k = newRig(t, tasks.All).k
+	k.Explain.Ask = ask
+	if next := k.Home.WhyRun(dom); next == "" || next == run {
+		t.Fatalf("restart of %s: run %q, was %q", dom, next, run)
+	}
+	if _, err := k.Explain.WhyOf(context.Background(), "Why?", act); err != nil {
+		t.Fatal(err)
+	}
 	if w := way(); w["way"] != "window" || !strings.Contains(w["why"].(string), "another run") {
-		t.Fatalf("after the reload: %v", w)
+		t.Fatalf("after the restart: %v", w)
 	}
 }

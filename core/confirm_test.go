@@ -405,11 +405,21 @@ func TestOneQuestionTakesOneAnswer(t *testing.T) {
 		}
 		close(start)
 		wg.Wait()
-		r.k.publishViews()
-		mu.Lock()
-		got := slices.Clone(answers[id])
-		mu.Unlock()
-		v, n := closedAs(id)
+		// The regular beat can win the lapse before either contestant.
+		// Wait for that callback and its closing view before counting both.
+		var got []string
+		var v CardView
+		var n int
+		for until := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
+			r.k.publishViews()
+			mu.Lock()
+			got = slices.Clone(answers[id])
+			mu.Unlock()
+			v, n = closedAs(id)
+			if (len(got) > 0 && n > 0) || time.Now().After(until) {
+				break
+			}
+		}
 		if len(got) != 1 || n != 1 || (v.State == CardLapsed) != (got[0] == ConfirmNo) {
 			t.Fatalf("%s: the lapse and a tap at one moment: answered %v, its card closed %d times, last %+v", id, got, n, v)
 		}

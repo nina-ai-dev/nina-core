@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -468,6 +469,36 @@ func (k *Core) PackageTools(from string) []tasks.Tool {
 	return out
 }
 
+// PackageDeed is a deed on a class of hers.
+type PackageDeed struct{ Deed, Class string }
+
+// PackageDeeds are what a verb of an installed package is to the agency: one deed, or one for each kind of thing it
+// goes for, whichever is meant. known false: no such package is loaded, or no such verb. known with none: the verb is
+// the package's own, no deed of hers (a page shown). For a host that must say what a call may be before it is made.
+func (k *Core) PackageDeeds(name, verb string) (deeds []PackageDeed, known bool) {
+	k.pk.mu.Lock()
+	own := k.pk.loaded[name]
+	k.pk.mu.Unlock()
+	if own == nil {
+		return nil, false
+	}
+	b := own.p.Bridge
+	o, offered := b.Offers[verb]
+	if !offered {
+		_, known = b.Own[verb]
+		return nil, known
+	}
+	if len(o.Kinds) == 0 {
+		return []PackageDeed{{o.Deed, o.Class}}, true
+	}
+	for _, kind := range slices.Sorted(maps.Keys(o.Kinds)) {
+		if d := (PackageDeed{o.Kinds[kind].Deed, o.Kinds[kind].Class}); !slices.Contains(deeds, d) {
+			deeds = append(deeds, d)
+		}
+	}
+	return deeds, true
+}
+
 // callPackage: a call of an installed package's card, asked of her director and carried out on its runtime.
 func (k *Core) callPackage(ctx context.Context, from, name string, args map[string]any) (status, text string) {
 	verb, _ := args["intent"].(string)
@@ -488,6 +519,9 @@ func (k *Core) callPackage(ctx context.Context, from, name string, args map[stri
 		return "refused", fmt.Sprintf("Not done: %s of %s is not for you to call: it is asked by Nina's own host only. Do not call it again.", strings.ToLower(verb), name)
 	}
 	role, position := k.asksFrom() // who asks and from where: one look, handed down together
+	if from == FromStanding {      // a routine's step: nobody speaks now, whoever spoke last. Asked as her home's cards are
+		role, position = FromStanding, ""
+	}
 	var o ontolink.Outcome
 	var err error
 	said := "" // a delegate's words for what became of it
