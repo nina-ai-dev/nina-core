@@ -242,7 +242,7 @@ func TestAHeldDeedAsksItsQuestionOnce(t *testing.T) {
 	} {
 		before := notes()
 		q := metishome.Request{ID: fmt.Sprintf("q%d", i), Domain: "agenda", Verb: "home_agenda", Args: c.args}
-		r.k.askRules(q, ontolink.Ticket{Deed: deed, Class: class})
+		r.k.askRules(q, ontolink.Ticket{Deed: deed, Class: class}, "")
 		if !slices.Contains(r.k.Asking(), "r-"+q.ID) {
 			t.Fatalf("%s: no card (%v)", c.who, r.k.Asking())
 		}

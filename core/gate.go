@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -140,7 +141,13 @@ type Checker interface {
 }
 
 func (r rulesAsking) Ask(q metishome.Request) (metishome.Verdict, error) {
+	from := placeIn(q.Args) // taken off before anything else reads the call's arguments, put back only if it must wait
+	r.k.place = from
 	v, err := r.Gate.Ask(q)
+	r.k.place = ""
+	if errors.Is(err, metishome.ErrDirectorBusy) {
+		placeAgain(q.Args, from)
+	}
 	// a question for the person's yes (doubted) about a request its host would refuse anyway: the refusal, first and
 	// alone. A yes could carry nothing (nina-controller 2026-12-19, claudia's S5e: the office held the person's own
 	// event for consent, then its calendar left it)
@@ -153,10 +160,10 @@ func (r rulesAsking) Ask(q metishome.Request) (metishome.Verdict, error) {
 		}
 	}
 	if t, ok := v.Token.(ontolink.Ticket); ok && err == nil && !v.OK && t.Doubted && t.Deed != "" && t.Class != "" {
-		go r.k.askRules(q, t) // not under the service's lock: her rules are told the question in a Hold
+		go r.k.askRules(q, t, from) // not under the service's lock: her rules are told the question in a Hold
 	}
 	if err == nil && !v.OK && v.Instead != nil { // her rules ask whether to do it otherwise: on the same card (yes.go)
-		go r.k.askInstead(q, *v.Instead)
+		go r.k.askInstead(q, *v.Instead, from)
 	}
 	return v, err
 }

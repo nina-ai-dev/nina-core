@@ -26,6 +26,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // meanings: each deed a card's verb is: its own, or each kind's when it is over kinds of device (each said once), as
@@ -127,7 +128,7 @@ func (k *Core) sweepAsk(ctx context.Context, domain, verb string, args map[strin
 	q := metishome.Request{Role: metishome.RoleOf(ctx), Domain: domain, Verb: verb, Args: args}
 	var got map[string]ontolink.Outcome
 	var err error
-	k.Home.Hold(func() { got, err = k.gate.AskAll(q, class, devices, there) })
+	k.askedFrom(dialoguegate.From(ctx), func() { got, err = k.gate.AskAll(q, class, devices, there) })
 	asked := false
 	for _, o := range got {
 		asked = asked || o.Reason != "not_asked"

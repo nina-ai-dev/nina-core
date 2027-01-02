@@ -24,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"gopkg.in/yaml.v3"
 )
 
@@ -431,7 +432,7 @@ func (k *Core) judgeStep(ctx context.Context, own *ownRules, from, role, positio
 	var err error
 	var reports []string
 	var values ontolink.Frame
-	k.hold(func() {
+	k.askedFrom(dialoguegate.From(ctx), func() {
 		jown.judging(ask)
 		o, err = k.gate.L.Person(role, by, spec.Verb, nil)
 		reports, values = jown.judged()

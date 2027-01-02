@@ -56,7 +56,9 @@ type Turn struct {
 	Spent bool `json:"spent,omitempty"`
 	// Became: what became of that answer, in her registry's words (core ConfirmSays): a call of the spent turn is
 	// refused with it, so her voice says it and never guesses (F7: a yes that did not count, said as "removed")
-	Became  string `json:"became,omitempty"`
+	Became string `json:"became,omitempty"`
+	// From: where the turn's voice came from in a car (from.go): never written with the turn
+	From    string `json:"-"`
 	repairs int    // the calls of this turn sent back to be put right (Gate.sentBack)
 	asked   bool   // her reply to it asked something back
 	did     bool   // a call made on it did something: its wish is no longer open
@@ -218,6 +220,7 @@ func (g *Gate) Observe(e map[string]any) {
 			t.MissedStart = true
 		}
 		t.Speaker, t.Role = str(e["speaker"]), str(e["role"])
+		t.From = placeWord(e["from"])
 		t.ChoiceHeard = g.choices.heard()
 		if c := g.cur; c != nil && !t.Note && !c.Spent && c.asked {
 			t.answers = c
@@ -429,6 +432,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 				ctx = WithQuote(ctx, g.quoteOf(t, p))
 			}
 		}
+		ctx = WithFrom(ctx, g.fromOf(t, p.Evidence, dialogue.ToolTurnWords(ctx)))
 		res := g.withReads(p, fn(ctx, p.Args))
 		g.answered(p, res)
 		// it did nothing: its words are free for the call it points to

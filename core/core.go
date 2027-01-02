@@ -219,6 +219,7 @@ type Config struct {
 type Core struct {
 	speaker                string      // "": the owner's standing, always; a test of her rules' other standings sets it (told.go asksAs)
 	heard                  heardAt     // where the turn now being handled came from, where she tells people apart (seats.go)
+	place                  string      // where the turn being asked about came from (whospeaks.go; her director held)
 	doubts                 doubtBook   // the deeds her rules doubted, to be asked on her card (deed.go HoldDoubted)
 	late                   lateAnswers // the person's requests left pending by her voice's call: their outcome owed to them (late.go)
 	keep                   keeping     // rules.keep (keep.go)
@@ -654,7 +655,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		}, "call")
 		hb := habits.New(past)
 		hb.Replay = func(ctx context.Context, tool string, args map[string]any) (string, string) {
-			o := k.Home.Call(metishome.WithRole(ctx, FromReplay), tool, args)
+			o := k.Home.Call(metishome.WithRole(ctx, FromReplay), tool, k.placed(ctx, args))
 			k.Log.Append(k.Cfg.Now(), "habits", "replayed", tool, "", map[string]any{"args": args, "status": o.Status, "text": o.Text}, 1)
 			return o.Status, o.Text
 		}
@@ -791,6 +792,8 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 			return err
 		}
 	}
+	// in a car, who speaks: around what is kept, so that a question asked again is whole
+	k.tellsWhoSpeaks()
 	for _, n := range c.Packages { // the subject packages', for a task whose scene reached them (World.OnOut below)
 		if spec, ok, _ := metishome.ReadSubject(filepath.Join(c.Root, "domains", n)); ok {
 			if k.subjectTakes == nil {
@@ -1203,7 +1206,7 @@ func (k *Core) standing(o routines.Origin, card string, args map[string]any) (st
 		delete(args, "consent")
 		return t.Call(ctx, args)
 	}
-	out := k.Home.Call(metishome.WithRole(ctx, FromStanding), card, args)
+	out := k.Home.Call(metishome.WithRole(ctx, FromStanding), card, k.placed(ctx, args))
 	return out.Status, out.Text
 }
 
@@ -1875,7 +1878,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	if k.Home == nil {
 		return metishome.Outcome{Status: "refused", Text: "Home controls are unavailable. See the premises status in Settings."}
 	}
-	args = k.soleIntent(tool, args)
+	args = k.soleIntent(tool, unplaced(args))
 	if out, split := k.byKinds(ctx, tool, args); split { // a deed over kinds: asked for each class it names (kinds.go)
 		return out
 	}
@@ -1885,7 +1888,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 			args["by"], args["turn"] = "the person", k.lastSaid(ctx)
 		}
 		k.Routines.Before(args)
-		out := k.Home.Call(ctx, tool, args)
+		out := k.Home.Call(ctx, tool, k.placed(ctx, args))
 		if why := k.Routines.Why(); why != "" && out.Status == "refused" {
 			out.Text = strings.TrimSpace(out.Text + " (" + why + ")")
 		} else if told := k.Routines.Told(args); told != "" && out.Status == "done" {
@@ -1928,7 +1931,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		wrote = c
 	}
 	ctx, late := k.lateExpect(ctx, firstNonEmpty(dialoguegate.PersonWords(ctx), k.lastSaid(ctx)))
-	o := k.lateCalled(late, k.Home.Call(ctx, tool, args))
+	o := k.lateCalled(late, k.Home.Call(ctx, tool, k.placed(ctx, args)))
 	if o.Status == "done" && wrote != nil {
 		o = k.agendaTold(ctx, o, wrote)
 	}

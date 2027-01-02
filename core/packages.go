@@ -503,7 +503,7 @@ func (k *Core) callPackage(ctx context.Context, from, name string, args map[stri
 		o = ontolink.Outcome{Status: "declined", Reason: "not_judged", Deed: deed, Class: class}
 	} else {
 		k.whenFree(func() error { // busy: asked again for a short while (carry.go)
-			k.hold(func() {
+			k.askedFrom(dialoguegate.From(ctx), func() {
 				k.pk.mu.Lock()
 				k.pk.asking = frameWords(f)
 				k.pk.mu.Unlock()

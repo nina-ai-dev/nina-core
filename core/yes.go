@@ -28,11 +28,11 @@ const Owner = "owner"
 // A person's turn behind the request (its quote, from her home tool's call) hears the question in the call's own
 // result (ontolink Outcome.Asking): no note asks it again (Held.Spoken, F4b: the office harness, 2026-12-19, "I need
 // fresh consent… Shall I go ahead?" then "Shall I remove…?").
-func (k *Core) askRules(q metishome.Request, t ontolink.Ticket) {
+func (k *Core) askRules(q metishome.Request, t ontolink.Ticket, from string) {
 	what := heldWords(t.Deed, t.Class, q.Args)
 	quote, _ := q.Args["quote"].(string)
 	k.HoldForConfirmation(Held{ID: "r-" + q.ID, Demander: "rules", Plugin: q.Domain, Tool: q.Verb, Deed: t.Deed, Class: t.Class, What: what,
-		Spoken: len(quote) > 0,
+		Spoken: len(quote) > 0, From: from,
 		Answer: func(choice string) (string, error) {
 			if choice == ConfirmNo {
 				return "", nil // left: it waits no more than its time
@@ -56,7 +56,7 @@ func (k *Core) askRules(q metishome.Request, t ontolink.Ticket) {
 // a while was a refusal asked in words only, so no question of hers was open and her attention did not wait for it).
 // The person's yes carries that request as theirs, weighed by her rules again; a no leaves it. A request whose verb
 // is no deed of her rules' opens nothing.
-func (k *Core) askInstead(q, in metishome.Request) {
+func (k *Core) askInstead(q, in metishome.Request, from string) {
 	tool := "home_" + in.Domain
 	deed, class := k.offerOf(in.Domain, in.Verb)
 	if len(deed) == 0 {
@@ -64,7 +64,7 @@ func (k *Core) askInstead(q, in metishome.Request) {
 	}
 	quote, _ := q.Args["quote"].(string)
 	k.HoldForConfirmation(Held{ID: "i-" + q.ID, Demander: "rules", Plugin: in.Domain, Tool: in.Verb, Deed: deed, Class: class,
-		What: ontolink.LeftSo(heldWords(deed, class, in.Args)), Spoken: len(quote) > 0,
+		What: ontolink.LeftSo(heldWords(deed, class, in.Args)), Spoken: len(quote) > 0, From: from,
 		Answer: func(choice string) (string, error) {
 			if choice == ConfirmNo {
 				return "", nil

@@ -3,6 +3,8 @@ package core
 import (
 	"slices"
 	"time"
+
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // The car's state as her rules name it (nina-narratives ontology/policy/driving, and the cabin domain's car): exactly
@@ -33,15 +35,18 @@ func (k *Core) carSource() string {
 }
 
 // carAtoms: with a held question, what her rules are told of the car and asked: how may it be put now. Nothing
-// outside a car. Each call is one look at the car's state.
-func (k *Core) carAtoms() []string {
+// outside a car. Each call is one look at the car's state. from: where the turn behind the question came from
+// (whospeaks.go).
+func (k *Core) carAtoms(from string) []string {
 	if k.Cfg.Car == nil {
 		return nil
 	}
-	return carAtomsOf(k.carNow())
+	return k.carAtomsOf(k.carNow(), from)
 }
 
-func carAtomsOf(car string) []string { return []string{"car(" + car + ")", "question_due"} }
+func (k *Core) carAtomsOf(car, from string) []string {
+	return append([]string{"car(" + car + ")", "question_due"}, k.askerPlace(from)...)
+}
 
 // putAs keeps what her rules said of the manner: a card goes on her screens only on their ask_shown. Said to be
 // spoken, or nothing said (her composition has no such rule, or the car's state was not taken): no card.
@@ -68,7 +73,7 @@ func (k *Core) CarChanged() {
 	// ONE LOOK: the state her rules are told is the state her log says. Its source is live (a vehicle service asked
 	// at the moment of need): a second look may read another state than the one that was judged.
 	car := k.carNow()
-	out, err := k.tellSecurity(carAtomsOf(car)...)
+	out, err := k.tellSecurity(k.carAtomsOf(car, dialoguegate.FromUnknown)...) // the car moved: nobody spoke
 	if err != nil {
 		out = nil
 	}

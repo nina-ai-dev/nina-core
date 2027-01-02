@@ -84,7 +84,7 @@ func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, 
 		frame["quote"] = said.Quote
 	}
 	k.whenFree(func() error { // busy: asked again for a short while (carry.go)
-		k.hold(func() { t, o, err = g.L.Ask(role, name, tool, frame) })
+		k.askedFrom(dialoguegate.From(ctx), func() { t, o, err = g.L.Ask(role, name, tool, frame) })
 		return err
 	})
 	log := func(status string) {
@@ -186,7 +186,7 @@ func (k *Core) HoldDoubted(ctx context.Context, plugin, tool, deed, class string
 	}
 	id, carried := fmt.Sprintf("d-%d", d.t.ID), ""
 	k.HoldForConfirmation(Held{ID: id, Demander: "rules", Plugin: plugin, Tool: tool, Deed: deed, Class: class,
-		What: heldWords(deed, class, args), Why: d.o.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0,
+		What: heldWords(deed, class, args), Why: d.o.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0, From: dialoguegate.From(ctx),
 		Answer: func(choice string) (string, error) {
 			if choice == ConfirmNo {
 				end("dropped")

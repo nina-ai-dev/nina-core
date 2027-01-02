@@ -82,7 +82,7 @@ func (k *Core) carryOut(ctx context.Context, own *ownRules, from, role, position
 	}
 	var t ontolink.Ticket
 	k.whenFree(func() error {
-		k.hold(func() { t, o, err = k.gate.L.Ask(role, name, verb, ask) })
+		k.askedFrom(dialoguegate.From(ctx), func() { t, o, err = k.gate.L.Ask(role, name, verb, ask) })
 		return err
 	})
 	switch {
@@ -131,7 +131,7 @@ func (k *Core) holdCarried(ctx context.Context, own *ownRules, from, name, verb 
 	}
 	id, went := fmt.Sprintf("d-%d", t.ID), false
 	k.HoldForConfirmation(Held{ID: id, Demander: "rules", Plugin: name, Tool: verb, Deed: t.Deed, Class: t.Class,
-		What: heldWords(t.Deed, t.Class, args), Why: doubt.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0,
+		What: heldWords(t.Deed, t.Class, args), Why: doubt.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0, From: dialoguegate.From(ctx),
 		Answer: func(choice string) (string, error) {
 			if choice == ConfirmNo {
 				var e error

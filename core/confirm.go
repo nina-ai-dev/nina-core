@@ -68,6 +68,9 @@ type Held struct {
 	// Requested: the person's own turn is the call's provenance (a reply to them, where they wrote: chat.Turn.Answers),
 	// told as dialogue's requested(D,K), which security's by_request lets go at once. Otherwise their yes is asked.
 	Requested bool
+	// From: where the turn behind the held call came from in a car (dialoguegate.From; "": unknown), told with the
+	// question as with any asking (whospeaks.go).
+	From string
 	// Answer carries out what her rules concluded: yes (once), always, or no. Its text is the call's result.
 	Answer func(choice string) (string, error)
 }
@@ -172,7 +175,7 @@ func (k *Core) HoldForConfirmation(h Held) string {
 			atoms = append(atoms, fmt.Sprintf("asker(%s)", k.asksAs()))
 		}
 	}
-	atoms = append(atoms, k.carAtoms()...) // in a car: and how may the question be put now
+	atoms = append(atoms, k.carAtoms(h.From)...) // in a car: and how may the question be put now
 	out, err := k.tellSecurity(atoms...)
 	asked := map[string]any{"told": atoms, "concluded": out, "error": errText(err)}
 	if k.Cfg.Car != nil {
