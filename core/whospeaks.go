@@ -43,14 +43,14 @@ func (k *Core) askerPlace(from string) []string {
 // askedFrom: hold, for a question on a turn that came from there.
 func (k *Core) askedFrom(from string, f func()) {
 	k.hold(func() {
-		k.place = from
+		k.place, k.turned = from, "" // what turned an earlier asking away is no reason for this one
 		defer func() { k.place = "" }()
 		f()
 	})
 }
 
-// placedDirector is her link's director in a car: to a question that says who asks it adds where they spoke from,
-// unless it says so itself (Held, TellAsked). Nothing else is added to, and what was added is not handed back as
+// placedDirector is her link's director in a car: to every question it adds the car's state (car.go carAtom), and to
+// one that says who asks, where they spoke from, each unless the question says so itself (Held, TellAsked). Nothing else is added to, and what was added is not handed back as
 // something she concluded.
 type placedDirector struct {
 	k     *Core
@@ -72,19 +72,47 @@ func (d placedDirector) Question(atoms ...string) ([]string, error) {
 
 func (d placedDirector) QuestionFired(atoms ...string) (out []string, fired []ontolink.Fired, err error) {
 	var added []string
-	if slices.ContainsFunc(atoms, asks) && !slices.ContainsFunc(atoms, placesAsker) {
-		added = d.k.askerPlace(d.k.place)
-		atoms = append(slices.Clone(atoms), added...)
+	asking := slices.ContainsFunc(atoms, asks)
+	if !slices.ContainsFunc(atoms, saysCar) {
+		added = d.k.carAtom() // the car's state, with whatever is asked (car.go)
 	}
+	if asking && !slices.ContainsFunc(atoms, placesAsker) {
+		added = append(added, d.k.askerPlace(d.k.place)...)
+	}
+	atoms = append(slices.Clone(atoms), added...)
 	if fd, ok := d.inner.(ontolink.FiredDirector); ok {
 		out, fired, err = fd.QuestionFired(atoms...)
 	} else {
 		out, err = d.inner.Question(atoms...)
 	}
+	if asking {
+		d.k.turned = turnedAway(fired)
+	}
 	if len(added) > 0 {
 		out = slices.DeleteFunc(slices.Clone(out), func(a string) bool { return slices.Contains(added, a) })
 	}
 	return out, fired, err
+}
+
+// turnedAway: the sentence of the rule that turned the asking away, its slots bound ("" none, or one in brackets,
+// which is no word to a person). Her link keeps it for a doubt alone (ontolink Outcome.Said).
+func turnedAway(fired []ontolink.Fired) string {
+	for _, x := range fired {
+		if slices.ContainsFunc(x.Produce, func(p string) bool { return strings.HasPrefix(p, "turned_away(") }) {
+			if s := strings.TrimSpace(x.Line); !strings.HasPrefix(s, "(") {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+// whyNot: o, an asking's outcome just now, with the sentence of the rule that turned it away (her director held).
+func (k *Core) whyNot(o ontolink.Outcome) ontolink.Outcome {
+	if k.Cfg.Car != nil && o.Status == "declined" && o.Reason == "not_allowed" && o.Said == "" {
+		o.Said = k.turned
+	}
+	return o
 }
 
 // asks: the atom that makes a question an asking (ontolink's Ask and AskAll give it).

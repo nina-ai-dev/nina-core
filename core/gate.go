@@ -142,9 +142,12 @@ type Checker interface {
 
 func (r rulesAsking) Ask(q metishome.Request) (metishome.Verdict, error) {
 	from := placeIn(q.Args) // taken off before anything else reads the call's arguments, put back only if it must wait
-	r.k.place = from
+	r.k.place, r.k.turned = from, ""
 	v, err := r.Gate.Ask(q)
 	r.k.place = ""
+	if r.k.Cfg.Car != nil && err == nil && !v.OK && v.Text == ontolink.DeclinedText(ontolink.Outcome{Reason: "not_allowed"}) && r.k.turned != "" {
+		v.Text = "Not done: " + r.k.turned // the rule's own sentence (whospeaks.go)
+	}
 	if errors.Is(err, metishome.ErrDirectorBusy) {
 		placeAgain(q.Args, from)
 	}

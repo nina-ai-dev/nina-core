@@ -201,6 +201,10 @@ type Config struct {
 	// Car: she is in a car, and this is its state now, as her rules name it (car.go: parked, started, driving,
 	// state_unknown; the embedder's table maps its source's states to these). Nil: she is not in a car
 	Car func() string
+	// CarSeen: the same state as its source last said it, WITHOUT WAITING for anybody, and state_unknown once that word
+	// is older than the source allows: what is told with a question asked while her director is held (car.go carSeen).
+	// Nil: Car itself, which then must not wait
+	CarSeen func() string
 	// CarSource: the name of what Car reads (the platform's State Management, or a bench's or an emulator's fixture):
 	// written to her log with every state taken, so a fixture's word is never read there as the platform's
 	CarSource string
@@ -219,6 +223,8 @@ type Config struct {
 type Core struct {
 	speaker                string      // "": the owner's standing, always; a test of her rules' other standings sets it (told.go asksAs)
 	heard                  heardAt     // where the turn now being handled came from, where she tells people apart (seats.go)
+	look                   string      // the car's state as the asking itself says it, an atom (car.go tellLooked; her director held)
+	turned                 string      // the sentence of the rule that turned the last asking away (whospeaks.go; her director held)
 	place                  string      // where the turn being asked about came from (whospeaks.go; her director held)
 	doubts                 doubtBook   // the deeds her rules doubted, to be asked on her card (deed.go HoldDoubted)
 	late                   lateAnswers // the person's requests left pending by her voice's call: their outcome owed to them (late.go)

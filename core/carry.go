@@ -82,7 +82,7 @@ func (k *Core) carryOut(ctx context.Context, own *ownRules, from, role, position
 	}
 	var t ontolink.Ticket
 	k.whenFree(func() error {
-		k.askedFrom(dialoguegate.From(ctx), func() { t, o, err = k.gate.L.Ask(role, name, verb, ask) })
+		k.askedFrom(dialoguegate.From(ctx), func() { t, o, err = k.gate.L.Ask(role, name, verb, ask); o = k.whyNot(o) })
 		return err
 	})
 	switch {

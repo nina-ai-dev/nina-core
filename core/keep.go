@@ -80,7 +80,11 @@ func (d keptDirector) QuestionFired(atoms ...string) ([]string, []ontolink.Fired
 			d.k.Log.Append(d.k.Cfg.Now(), "ontology", "steps_capped", "", "", map[string]any{"asked": atoms, "steps": n}, 1)
 			break
 		}
-		more, mf, e := d.asked(nextStep)
+		next := []string{nextStep}
+		if at := slices.IndexFunc(atoms, saysCar); at >= 0 && d.k.Cfg.Car != nil { // in a car: the same question, on the same look
+			next = append(next, atoms[at])
+		}
+		more, mf, e := d.asked(next...)
 		out, fired, err = append(out, more...), append(fired, mf...), e
 	}
 	return slices.DeleteFunc(out, func(a string) bool { return a == stepWanted }), fired, err

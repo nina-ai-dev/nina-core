@@ -508,6 +508,7 @@ func (k *Core) callPackage(ctx context.Context, from, name string, args map[stri
 				k.pk.asking = frameWords(f)
 				k.pk.mu.Unlock()
 				o, err = k.gate.L.Person(role, name, verb, f)
+				o = k.whyNot(o)
 				k.pk.mu.Lock()
 				k.pk.asking = ""
 				k.pk.mu.Unlock()
@@ -567,6 +568,8 @@ func packageWords(name, verb string, o ontolink.Outcome, said string, err error)
 		return "refused", fmt.Sprintf("Not done: %s Say so; do not try another way.", said)
 	case o.Status == "declined" && o.Reason == "refused":
 		return "refused", fmt.Sprintf("Not done: %s's own rules did not take it now (to %s: not ready, or not in a state for it). Say so; do not try another way.", name, what)
+	case o.Status == "declined" && o.Reason == "not_allowed" && o.Said != "": // her own rule's sentence for it
+		return "refused", fmt.Sprintf("Not done: %s Say so; do not try another way.", o.Said)
 	case o.Status == "declined":
 		why := o.Reason
 		if len(o.Because) > 0 {

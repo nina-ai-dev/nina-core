@@ -2,7 +2,10 @@ package core
 
 import (
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
@@ -18,12 +21,67 @@ const (
 )
 
 // carNow: the state told now, one of the four; anything else its source says is unknown.
-func (k *Core) carNow() string {
-	switch s := k.Cfg.Car(); s {
+func (k *Core) carNow() string { return carWord(k.Cfg.Car()) }
+
+func carWord(s string) string {
+	switch s {
 	case CarParked, CarStarted, CarDriving:
 		return s
 	}
 	return CarUnknown
+}
+
+// carSeen: the state for a question asked now with her director held: no look may wait there (her voice's next call,
+// her beat and her log's keeping wait for the same lock).
+func (k *Core) carSeen() string {
+	if k.Cfg.CarSeen == nil {
+		return k.carNow()
+	}
+	return carWord(k.Cfg.CarSeen())
+}
+
+// THE CAR'S STATE GOES WITH EVERY QUESTION her rules are asked in a car, once (whospeaks.go placedDirector, the one
+// way to her director): what a state bars (nina-narratives ontology/policy/latch) is barred for a deed as for a held
+// question. An asking that has looked already says so, and that look is the one told: CarChanged, a held question,
+// a host's Tell with a car(...) of its own. One that is told late, her director having been busy, is told with the
+// state of the moment it is told in, and not with the old look.
+func (k *Core) carAtom() []string {
+	if k.Cfg.Car == nil {
+		return nil
+	}
+	if k.look != "" {
+		return k.knownOnly([]string{k.look})
+	}
+	return k.knownOnly([]string{carIs(k.carSeen())})
+}
+
+func carIs(state string) string { return "car(" + state + ")" }
+
+func saysCar(atom string) bool { return strings.HasPrefix(atom, "car(") }
+
+// toldCar: her director is told the car's state with every question (tellsWhoSpeaks).
+func (k *Core) toldCar() bool {
+	if k.Cfg.Car == nil || k.gate == nil {
+		return false
+	}
+	_, is := k.gate.L.D.(placedDirector)
+	return is
+}
+
+// tellLooked: tellHeld, in a car on the look that atoms have with them.
+func (k *Core) tellLooked(atoms ...string) (out []string, err error) {
+	at := slices.IndexFunc(atoms, saysCar)
+	if at < 0 || !k.judges() || !k.toldCar() {
+		return k.tellHeld(k.gate, atoms...)
+	}
+	look := atoms[at]
+	atoms = slices.DeleteFunc(slices.Clone(atoms), saysCar)
+	k.hold(func() {
+		k.look = look
+		defer func() { k.look = "" }()
+		out, err = k.gate.L.Tell(ontolink.Frame{}, atoms...)
+	})
+	return out, err
 }
 
 // carSource: the name of the car's state's source for her log; one that is not named is said to be so.
@@ -45,7 +103,7 @@ func (k *Core) carAtoms(from string) []string {
 }
 
 func (k *Core) carAtomsOf(car, from string) []string {
-	return append([]string{"car(" + car + ")", "question_due"}, k.askerPlace(from)...)
+	return append([]string{carIs(car), "question_due"}, k.askerPlace(from)...)
 }
 
 // putAs keeps what her rules said of the manner: a card goes on her screens only on their ask_shown. Said to be

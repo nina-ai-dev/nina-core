@@ -76,6 +76,7 @@ func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, 
 	if ctx.Value(herOwnTask{}) != nil { // her own idea: asked as her agency's nina (JudgeDeedIn)
 		role = FromHer
 	}
+	turned := "" // the sentence of the rule that turned it away, in a car
 	frame := ontolink.Frame{}
 	if said.Force != "" {
 		frame["force"] = said.Force
@@ -84,7 +85,7 @@ func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, 
 		frame["quote"] = said.Quote
 	}
 	k.whenFree(func() error { // busy: asked again for a short while (carry.go)
-		k.askedFrom(dialoguegate.From(ctx), func() { t, o, err = g.L.Ask(role, name, tool, frame) })
+		k.askedFrom(dialoguegate.From(ctx), func() { t, o, err = g.L.Ask(role, name, tool, frame); turned = k.whyNot(o).Said })
 		return err
 	})
 	log := func(status string) {
@@ -103,6 +104,9 @@ func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, 
 		return nil, o.Asking()
 	case o.Status != "admitted":
 		log(o.Status)
+		if turned != "" {
+			return nil, fmt.Sprintf("Not done: %s Say so; do not try another way.", turned)
+		}
 		why := o.Reason
 		if len(o.Because) > 0 {
 			why += ": " + strings.Join(o.Because, ", ")

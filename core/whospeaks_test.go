@@ -23,6 +23,7 @@ type heardBy struct {
 	ontolink.Director
 	mu    *sync.Mutex
 	asked *[][]string
+	busy  *int // how many questions from now on find her busy
 }
 
 func (h heardBy) Question(atoms ...string) ([]string, error) {
@@ -32,14 +33,21 @@ func (h heardBy) Question(atoms ...string) ([]string, error) {
 
 func (h heardBy) QuestionFired(atoms ...string) ([]string, []ontolink.Fired, error) {
 	h.mu.Lock()
+	if *h.busy > 0 {
+		*h.busy--
+		h.mu.Unlock()
+		return nil, nil, ontolink.ErrDirectorBusy
+	}
 	*h.asked = append(*h.asked, slices.Clone(atoms))
 	h.mu.Unlock()
 	return h.Director.(ontolink.FiredDirector).QuestionFired(atoms...)
 }
 
 // overhear: what her director is asked from now on, as a function that gives it and forgets it.
-func overhear(k *Core) func() [][]string {
-	h := heardBy{mu: &sync.Mutex{}, asked: &[][]string{}}
+func overhear(k *Core) func() [][]string { f, _ := overhearBusy(k); return f }
+
+func overhearBusy(k *Core) (func() [][]string, *int) {
+	h := heardBy{mu: &sync.Mutex{}, asked: &[][]string{}, busy: new(int)}
 	k.hold(func() {
 		if d, ok := k.gate.L.D.(placedDirector); ok {
 			h.Director, d.inner = d.inner, nil
@@ -56,7 +64,7 @@ func overhear(k *Core) func() [][]string {
 		out := *h.asked
 		*h.asked = nil
 		return out
-	}
+	}, h.busy
 }
 
 // places: of the questions that say who asks or how to put one, the places told with each ("" none, "a b" two).
@@ -203,6 +211,9 @@ func TestAtHomeNobodyIsToldWhereAVoiceCameFrom(t *testing.T) {
 		}
 		if slices.ContainsFunc(q, placesAsker) {
 			t.Errorf("told at home: %v", q)
+		}
+		if slices.ContainsFunc(q, saysCar) {
+			t.Errorf("a car at home: %v", q)
 		}
 	}
 	if n < 2 {

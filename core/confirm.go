@@ -516,7 +516,7 @@ func (k *Core) tellSecurity(atoms ...string) ([]string, error) {
 	if k.gate == nil {
 		return nil, nil
 	}
-	out, err := k.tellHeld(k.gate, atoms...)
+	out, err := k.tellLooked(atoms...)
 	if err == nil && len(out) > 0 {
 		// her director answers every question with what it concludes of her pursuits, a confirmation's too: the first
 		// question asked with a wish reached (a lapse while the bedroom warmed) ends it there, and that end is kept as
