@@ -134,7 +134,11 @@ type Gate struct {
 	// read beside consider refused the person's wish as "the same words for two deeds"). nil: every call is a deed.
 	NoDeed func(tool string, args map[string]any) bool
 	// Once: a tool that one wish calls once (its plugin says so: once.go). nil: none.
-	Once   func(tool string) bool
+	Once func(tool string) bool
+	// NotNow: what this call is about was asked for later, or only agreed to in these words of their turn (later.go: a
+	// host's that keeps such wishes): the call is not made, and is told this. "": nothing is against it. nil: no host
+	// keeps any.
+	NotNow func(tool, words, evidence string) string
 	turned *sync.Cond // a turn spent, or the current turn changed (becameOf)
 	// Reads: the voice's reads offered now (tools that change nothing: her calendar, her news, the web, the home's
 	// read…). A question's call that comes back refused carries them (ReadsField), so the voice calls the read that
@@ -298,7 +302,13 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 			return Verdict{Rejected, SaidToOther}
 		}
 	}
-	// 2b. evidence: a quote must have been said in this turn; with none, a request is the interpreter's reading alone
+	// 2b. asked for later (NotNow): before the quote is looked at, whose refusal would say that nobody asked for it
+	if p.Kind == "request" && g.NotNow != nil && (g.NoDeed == nil || !g.NoDeed(p.Tool, p.Args)) {
+		if why := g.NotNow(p.Tool, t.Words, p.Evidence); why != "" {
+			return Verdict{Rejected, why}
+		}
+	}
+	// 2c. evidence: a quote must have been said in this turn; with none, a request is the interpreter's reading alone
 	// (quote "none": her rules hold it for the person's yes, quoteOf)
 	quoted := strings.TrimSpace(p.Evidence) != ""
 	g.mu.Lock()
