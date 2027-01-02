@@ -186,3 +186,68 @@ func TestForgettingCancelsOnlyTheMatchingRevision(t *testing.T) {
 		})
 	}
 }
+
+// The switch is turned off before the first call returns. Its stop report
+// reaches the rules on the next beat, too late to guard the next step.
+func TestOffWhileWaitingForAStep(t *testing.T) {
+	const steps = `[{"card":"home_air","intent":"WARM"},{"card":"home_music","intent":"PLAY"}]`
+	for _, off := range []bool{false, true} {
+		r := newRig(t, nil)
+		r.ask("PROPOSE", map[string]any{"name": "morning", "at": "07:30", "steps": steps})
+		r.ask("KEEP", map[string]any{})
+		r.h.record(Event{Kind: "started", Run: "r1", ID: "morning"})
+		r.state["r1"] = "under_way"
+		call := r.h.Call
+		var past []Event
+		r.h.Call = func(o Origin, card string, args map[string]any) (string, string) {
+			if o.Step == 0 {
+				if off {
+					r.ask("OFF", map[string]any{"name": "morning"})
+				}
+				past = append([]Event(nil), r.log...)
+			}
+			return call(o, card, args)
+		}
+		r.h.advance("r1", r.h.runs["r1"])
+		r.settle()
+		restart := newRig(t, past)
+		restart.settle()
+		want := 2
+		if off {
+			want = 1
+		}
+		if len(r.calls) != want || len(restart.calls) != want-1 || r.state["r1"] != "" || restart.state["r1"] != "" {
+			t.Errorf("off %v: live %v, replay %v, states %v %v", off, r.calls, restart.calls, r.state, restart.state)
+		}
+	}
+}
+
+// A time may be queued locally or already offered to the rules when
+// the press arrives. Turning it back on is for the next time.
+func TestOffBetweenDueAndStart(t *testing.T) {
+	for _, offered := range []bool{false, true} {
+		r := newRig(t, nil)
+		r.ask("PROPOSE", map[string]any{"name": "morning", "at": "07:30", "steps": warm})
+		r.ask("KEEP", map[string]any{})
+		r.h.Due("m:morning")
+		if offered {
+			r.h.Members(0)
+			r.h.Tick(nil)
+		}
+		r.ask("OFF", map[string]any{"name": "morning"})
+		r.ask("KEEP", map[string]any{"name": "morning"})
+		if offered {
+			r.state["r1"] = "under_way"
+			r.h.OnEvent("start", []string{"r1"}, nil)
+		}
+		r.settle()
+		if len(r.calls) != 0 || r.state["r1"] != "" || r.h.Defs()[0].Last != 0 {
+			t.Errorf("offered %v: cancelled start ran: %v %v", offered, r.calls, r.state)
+		}
+		r.h.Due("m:morning")
+		r.settle()
+		if len(r.calls) != 1 {
+			t.Errorf("offered %v: calls after next time %v", offered, r.calls)
+		}
+	}
+}

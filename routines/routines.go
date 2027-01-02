@@ -138,6 +138,8 @@ type Event struct {
 }
 
 type run struct {
+	stopping bool // off or forgotten, before the rules have released the slot
+
 	id     string // the routine's
 	n      int    // the next step
 	state  string // starting | running | waiting
@@ -189,6 +191,7 @@ type Host struct {
 type moment struct {
 	id, words string
 	due       float64
+	cancelled bool
 }
 
 // New is the host, its routines and runs rebuilt from the log's events (in order).
@@ -240,6 +243,13 @@ func (h *Host) Members(coming int) [][2]string {
 
 // apply folds one log event into the host's state.
 func (h *Host) apply(e Event) {
+	if e.Kind == "disarmed" || e.Kind == "retired" {
+		for _, r := range h.runs {
+			if r.id == e.ID {
+				r.stopping = true
+			}
+		}
+	}
 	switch e.Kind {
 	case "proposed":
 		if e.Def != nil {
@@ -490,7 +500,7 @@ func (h *Host) fired(slot, words string, due float64) {
 		if h.inflight != nil && h.inflight.id == id {
 			return
 		}
-		h.queue = append(h.queue, moment{id, words, due})
+		h.queue = append(h.queue, moment{id: id, words: words, due: due})
 	case "w": // a waiting run's wake: whichever came first, the change or the time
 		if r := h.runs[id]; r != nil && r.state == "waiting" {
 			after = append(after, func() { h.unwait(id) })
@@ -703,6 +713,10 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		} else {
 			h.record(Event{Kind: "retired", ID: id})
 		}
+		h.queue = slices.DeleteFunc(h.queue, func(m moment) bool { return m.id == id })
+		if h.inflight != nil && h.inflight.id == id {
+			h.inflight.cancelled = true
+		}
 		go h.dropMoment(id)
 		for _, s := range h.names {
 			if r := h.runs[s]; r != nil && r.id == id {
@@ -712,22 +726,28 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 	case "run_now":
 		if d := h.find(str(payload["name"])); d != nil && slot != "" {
 			h.record(Event{Kind: "started", Run: slot, ID: d.ID, Moment: "it was asked for"})
-			go h.advance(slot)
+			go h.advance(slot, h.runs[slot])
 		}
 	case "start":
 		if h.inflight != nil && slot != "" {
 			m := *h.inflight
 			h.inflight = nil
+			if m.cancelled { // the rules took the slot, so give it back
+				h.lines = append(h.lines, "+reported(stop,"+slot+")")
+				return
+			}
 			h.record(Event{Kind: "started", Run: slot, ID: m.id, Moment: m.words, Due: m.due})
-			go h.advance(slot)
+			go h.advance(slot, h.runs[slot])
 		}
 	case "resume":
 		if r := h.runs[slot]; r != nil {
 			h.record(Event{Kind: "resumed", Run: slot})
-			go h.advance(slot)
+			go h.advance(slot, h.runs[slot])
 		}
 	case "restore":
-		if r := h.runs[slot]; r != nil && r.going { // it was between steps: on with the next
+		if r := h.runs[slot]; r != nil && r.stopping {
+			h.lines = append(h.lines, "+reported(stop,"+slot+")")
+		} else if r != nil && r.going { // it was between steps: on with the next
 			r.going = false
 			if late := h.tooLate(r.at); late != "" {
 				h.record(Event{Kind: "missed", ID: r.id, Run: slot, Moment: "it was under way", Why: late})
@@ -752,11 +772,10 @@ func (h *Host) unwaitLater(slot string) { go h.unwait(slot) }
 
 // advance goes on with a run: its test, when it has just started, then its steps up to a wait or its end. A step's
 // call is made with no lock held: its card's rules run, and may take their time.
-func (h *Host) advance(slot string) {
+func (h *Host) advance(slot string, r *run) {
 	for {
 		h.mu.Lock()
-		r := h.runs[slot]
-		if r == nil {
+		if h.runs[slot] != r || r.stopping {
 			h.mu.Unlock()
 			return
 		}
@@ -769,7 +788,7 @@ func (h *Host) advance(slot string) {
 		if r.state == "starting" {
 			if why := h.unmet(d); why != "" {
 				h.mu.Unlock()
-				h.push(slot, "+reported(unmet,"+slot+")", Event{Kind: "unmet", Run: slot, ID: d.ID, Why: why})
+				h.push(slot, r, "+reported(unmet,"+slot+")", Event{Kind: "unmet", Run: slot, ID: d.ID, Why: why})
 				return
 			}
 			r.state = "running"
@@ -805,7 +824,7 @@ func (h *Host) advance(slot string) {
 		}
 		h.mu.Unlock()
 		if hand != "" {
-			h.push(slot, "+reported(step_hand,"+slot+")", Event{Kind: "step", Run: slot, N: n, Card: st.Card, Status: "yielded", Why: hand})
+			h.push(slot, r, "+reported(step_hand,"+slot+")", Event{Kind: "step", Run: slot, N: n, Card: st.Card, Status: "yielded", Why: hand})
 			continue
 		}
 		status, text := "refused", "she has no way to ask a card"
@@ -818,11 +837,11 @@ func (h *Host) advance(slot string) {
 		if status == "done" {
 			line = "+reported(step_ok," + slot + ")"
 		}
-		h.push(slot, line, Event{Kind: "step", Run: slot, N: n, Card: st.Card, Status: status, Text: text})
+		h.push(slot, r, line, Event{Kind: "step", Run: slot, N: n, Card: st.Card, Status: status, Text: text})
 		if status == "refused" { // a refused step ends its run: what comes after it may build on it (a wait, then its
 			// undo), and it did not happen (the user's decision, 2026-12-18). Its rules free the slot (step_refused).
 			h.mu.Lock()
-			if h.runs[slot] != nil {
+			if h.runs[slot] == r && !r.stopping {
 				h.record(Event{Kind: "ended", Run: slot, Status: "stopped", Why: "its step was refused: " + text})
 			}
 			h.mu.Unlock()
@@ -845,10 +864,10 @@ type notAllowed struct{ why string }
 func (e *notAllowed) Error() string { return e.why }
 
 // push records a run's event and gives the rules its line, if the run is still there.
-func (h *Host) push(slot, line string, e Event) {
+func (h *Host) push(slot string, r *run, line string, e Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.runs[slot] == nil {
+	if h.runs[slot] != r || r.stopping {
 		return
 	}
 	h.lines = append(h.lines, line)
