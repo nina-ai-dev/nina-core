@@ -77,9 +77,15 @@ func places(asked [][]string) (out []string) {
 	return out
 }
 
-// carRig: her rules in a car, in that state, over the car's real director.
+// carRig: her rules in a car, in that state, over the car's real director. The rig warms her rules up with a held
+// question. Put while they are busy with her start, it is asked again on a goroutine when they are free (carLater), with
+// a look of its own and from no place; that may be, but in these tests it would come into the middle of another asking.
+// So it is not asked again here.
 func carRig(t *testing.T, state string) *rig {
 	t.Helper()
+	wait := owedWait
+	owedWait = 0
+	t.Cleanup(func() { owedWait = wait })
 	rigRoot = carCatalog(t)
 	rigConfig = func(c *Config) { c.Car, c.CarSource = func() string { return state }, "fixture" }
 	defer func() { rigRoot, rigConfig = "", nil }()

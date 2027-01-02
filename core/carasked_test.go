@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
@@ -30,11 +29,6 @@ func only(got []string, want string) bool {
 // keep it waiting while her director is held (Car): it is told what the source last said (CarSeen). An asking that
 // has looked itself is told with its own look and no second one.
 func TestInACarEveryQuestionSaysHowItStandsOnce(t *testing.T) {
-	// The rig warms her rules up with a held question. Put while they are busy with her start, it is asked again on a
-	// goroutine when they are free (carLater), with a look of its own, which it may have; here it would come into the
-	// middle of another way. Not asked again in this test.
-	defer func(d time.Duration) { owedWait = d }(owedWait)
-	owedWait = 0
 	r := carRig(t, CarDriving)
 	looks, state := 0, CarDriving
 	r.k.Cfg.Car = func() string { looks++; return CarStarted }
