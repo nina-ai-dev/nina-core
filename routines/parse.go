@@ -92,11 +92,14 @@ func (h *Host) parse(a map[string]any) (*Def, error) {
 			if st.Card == "home_routines" {
 				return nil, fmt.Errorf("a routine does not make or run routines")
 			}
+			delete(m, "card")
+			st.Args = m
+			if no := h.may(st); no != "" {
+				return nil, &notAllowed{no}
+			}
 			if h.Card != nil && !h.Card(st.Card) {
 				return nil, fmt.Errorf("I have no card %s", st.Card)
 			}
-			delete(m, "card")
-			st.Args = m
 			if h.Deed != nil {
 				if deed, lasting := h.Deed(st.Card, m); lasting && !slices.Contains(d.Lasting, deed) {
 					d.Lasting = append(d.Lasting, deed)

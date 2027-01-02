@@ -1179,7 +1179,7 @@ func (k *Core) due(d sw.Sched) {
 		k.routine(d.Slot)
 	case routines.Owner:
 		if k.Routines != nil {
-			k.Routines.Due(d.Slot)
+			k.Routines.DueAt(d.Slot, d.At)
 		}
 	case held.Owner:
 		if k.Held != nil {
@@ -1891,7 +1891,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		}
 		k.Routines.Before(args)
 		out := k.Home.Call(ctx, tool, args)
-		if why := k.Routines.Why(); why != "" && out.Status == "refused" {
+		if why := k.Routines.Why(); why != "" && out.Status == "refused" && k.Routines.Barred() {
+			out.Text = why // where she is, a routine may not hold that step: said plainly, and nothing beside it
+		} else if why != "" && out.Status == "refused" {
 			out.Text = strings.TrimSpace(out.Text + " (" + why + ")")
 		} else if told := k.Routines.Told(args); told != "" && out.Status == "done" {
 			out.Text = strings.TrimSpace(out.Text + " " + told) // the routine itself, for her to say in her own words

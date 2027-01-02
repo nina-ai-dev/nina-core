@@ -16,6 +16,7 @@ package routines
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -88,17 +89,18 @@ type Step struct {
 
 // Def is a routine.
 type Def struct {
-	ID    string  `json:"id"`
-	Name  string  `json:"name"`
-	When  When    `json:"when"`
-	If    []Test  `json:"if,omitempty"`
-	Steps []Step  `json:"steps"`
-	Armed bool    `json:"armed,omitempty"`
-	By    string  `json:"by,omitempty"`   // who said yes
-	Turn  string  `json:"turn,omitempty"` // … in which turn
-	Since float64 `json:"since,omitempty"`
-	Last  float64 `json:"last,omitempty"` // when it last started
-	Hers  bool    `json:"hers,omitempty"` // her character's own (its day's plan): not the person's to forget
+	ID      string  `json:"id"`
+	Name    string  `json:"name"`
+	When    When    `json:"when"`
+	If      []Test  `json:"if,omitempty"`
+	Steps   []Step  `json:"steps"`
+	Armed   bool    `json:"armed,omitempty"`
+	By      string  `json:"by,omitempty"`   // who said yes
+	Turn    string  `json:"turn,omitempty"` // … in which turn
+	Since   float64 `json:"since,omitempty"`
+	LastDue float64 `json:"last_due,omitempty"` // most recent scheduled instant started, even after a restart
+	Last    float64 `json:"last,omitempty"`     // when it last started
+	Hers    bool    `json:"hers,omitempty"`     // her character's own (its day's plan): not the person's to forget
 	// Lasting are the steps' deeds that are not taken back at a word ("open a door"), as the agency names them: what
 	// the person's yes consents to when the routine is kept. A step whose deed is not here is asked without consent.
 	Lasting []string `json:"lasting,omitempty"`
@@ -124,6 +126,7 @@ type Event struct {
 	Def    *Def    `json:"def,omitempty"`
 	Run    string  `json:"run,omitempty"`
 	N      int     `json:"n,omitempty"`
+	Due    float64 `json:"due,omitempty"`    // the scheduled instant, on a host that checks lateness
 	Moment string  `json:"moment,omitempty"` // what started it, in words
 	Card   string  `json:"card,omitempty"`
 	Status string  `json:"status,omitempty"`
@@ -139,8 +142,9 @@ type run struct {
 	n      int    // the next step
 	state  string // starting | running | waiting
 	moment string
-	held   bool // to re-assert after a restart
-	going  bool // … and to go on with, once the rules have it again
+	at     float64 // when it last went on: its last event's time
+	held   bool    // to re-assert after a restart
+	going  bool    // … and to go on with, once the rules have it again
 }
 
 // Host is the routines' host.
@@ -157,6 +161,15 @@ type Host struct {
 	Touches func(card string, args map[string]any) []string
 	// Deed is what a call is to the agency ("open a door") and whether it is lasting (nil, or "": it cannot be told).
 	Deed func(card string, args map[string]any) (deed string, lasting bool)
+	// May is why a routine may not hold this step where she is, said plainly ("" it may; nil: every step of a card she
+	// has). Asked when a routine is read back, and again before the step is done: what was allowed when it was kept may
+	// not be now. In a car nobody's fresh word stands behind a step, so a door is not opened by one.
+	May func(card string, args map[string]any) string
+	// Late is how long after its time a moment still starts its routine, and a run goes on where it was (s; 0: however
+	// late, as in a home that is always on). Where she is switched off for hours the world's schedule hands a time that
+	// passed meanwhile over at her next start: the heating of half past seven must not come on in the evening. What a
+	// deed done for a while owes (Owe) is not let go: it is owed however late.
+	Late float64
 
 	mu       sync.Mutex
 	sched    Schedule
@@ -170,9 +183,13 @@ type Host struct {
 	names    []string        // the runs' names for the rules, r1 on: under way and free
 	flags    map[string]bool // sound, unsound, known, unknown: what the last request's words came to
 	why      string          // … and why not
+	barred   bool            // … which is May's word: said by itself, the words name something that is here
 }
 
-type moment struct{ id, words string }
+type moment struct {
+	id, words string
+	due       float64
+}
 
 // New is the host, its routines and runs rebuilt from the log's events (in order).
 func New(now func() float64, save func(Event), past []Event) *Host {
@@ -234,7 +251,7 @@ func (h *Host) apply(e Event) {
 			d := *e.Def
 			d.Armed, d.By, d.Turn, d.Since = true, e.By, e.Turn, e.At
 			if old := h.defs[d.ID]; old != nil {
-				d.Last = old.Last
+				d.Last, d.LastDue = old.Last, old.LastDue
 			}
 			h.defs[d.ID] = &d
 			if h.draft != nil && h.draft.ID == d.ID {
@@ -255,13 +272,14 @@ func (h *Host) apply(e Event) {
 				h.grow()
 			}
 		}
-		h.runs[e.Run] = &run{id: e.ID, state: "starting", moment: e.Moment}
+		h.runs[e.Run] = &run{id: e.ID, state: "starting", moment: e.Moment, at: e.At}
 		if d := h.defs[e.ID]; d != nil {
 			d.Last = e.At
+			d.LastDue = max(d.LastDue, e.Due)
 		}
 	case "step":
 		if r := h.runs[e.Run]; r != nil {
-			r.n, r.state = e.N+1, "running"
+			r.n, r.state, r.at = e.N+1, "running", e.At
 		}
 	case "wait":
 		if r := h.runs[e.Run]; r != nil {
@@ -269,7 +287,7 @@ func (h *Host) apply(e Event) {
 		}
 	case "resumed":
 		if r := h.runs[e.Run]; r != nil {
-			r.state = "running"
+			r.state, r.at = "running", e.At
 		}
 	case "unmet", "ended":
 		if r := h.runs[e.Run]; r != nil {
@@ -373,7 +391,24 @@ func (h *Host) dropMoment(id string) {
 }
 
 // Due is a firing of the world's schedule for one of the host's entries; Changed, of one of its watches.
-func (h *Host) Due(slot string) { h.fired(slot, "its time came") }
+func (h *Host) Due(slot string) { h.DueAt(slot, 0) }
+
+// DueAt is Due with the time it was due at (s; 0: not said): one that comes too long after it (Late) is let go, and
+// so is the run it would wake.
+func (h *Host) DueAt(slot string, at float64) {
+	h.fired(slot, "its time came", at)
+}
+
+// tooLate: how late a moment of that time is, in words, when that is more than Late ("" it is in time).
+func (h *Host) tooLate(at float64) string {
+	if h.Late <= 0 || at <= 0 {
+		return ""
+	}
+	if by := h.Now() - at; by > h.Late {
+		return ago(by) + " late: she was not running at its time"
+	}
+	return ""
+}
 
 // Changed is a firing of one of the host's watches.
 func (h *Host) Changed(c sw.Changed) {
@@ -383,14 +418,18 @@ func (h *Host) Changed(c sw.Changed) {
 	} else if c.Watch.Key != "" {
 		words = c.Watch.Key + " happened"
 	}
-	h.fired(c.Watch.Slot, words)
+	h.fired(c.Watch.Slot, words, 0)
 }
 
 // fired is called from inside the world's Apply (its schedule's or its watches' firing), the world's lock held: what
 // it changes in the schedule or the watches (Apply again) is done after, on its own goroutine, once that Apply has
 // returned. Done here, it waited on the lock its own caller held: the world and the routines stopped (Hestia,
 // 2026-12-18: a routine's wait woke, and her routines tool hung).
-func (h *Host) fired(slot, words string) {
+func (h *Host) fired(slot, words string, due float64) {
+	late := h.tooLate(due)
+	if h.Late <= 0 {
+		due = 0
+	}
 	var after []func()
 	defer func() {
 		if len(after) > 0 {
@@ -410,6 +449,11 @@ func (h *Host) fired(slot, words string) {
 		if d == nil || !d.Armed {
 			return
 		}
+		// The schedule may redeliver the same moment after the run has
+		// ended. An explicit run and a watch have no scheduled instant.
+		if due > 0 && due <= d.LastDue {
+			return
+		}
 		if d.When.Sun != "" { // tomorrow's
 			after = append(after, func() {
 				if err := h.setMoment(d); err != nil {
@@ -418,6 +462,10 @@ func (h *Host) fired(slot, words string) {
 					h.mu.Unlock()
 				}
 			})
+		}
+		if late != "" && d.When.Once == 0 {
+			h.record(Event{Kind: "missed", ID: id, Moment: words, Why: late})
+			return
 		}
 		// its own gap ("at most once in …"): too soon after its last start, this moment is let go. A change that
 		// flaps is the watch's to hold back (its margin, its held-for), not this
@@ -439,10 +487,15 @@ func (h *Host) fired(slot, words string) {
 		if h.inflight != nil && h.inflight.id == id {
 			return
 		}
-		h.queue = append(h.queue, moment{id, words})
+		h.queue = append(h.queue, moment{id, words, due})
 	case "w": // a waiting run's wake: whichever came first, the change or the time
 		if r := h.runs[id]; r != nil && r.state == "waiting" {
 			after = append(after, func() { h.unwait(id) })
+			if d := h.defs[r.id]; late != "" && d != nil && d.When.Once == 0 { // the rest of it belonged to that time
+				h.record(Event{Kind: "missed", ID: r.id, Run: id, Moment: "its wait was over", Why: late})
+				h.lines = append(h.lines, "+reported(stop,"+id+")")
+				return
+			}
 			h.lines = append(h.lines, "+reported(wake,"+id+")")
 		}
 	}
@@ -508,7 +561,7 @@ func (h *Host) Before(args map[string]any) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	in := strings.ToUpper(str(args["intent"]))
-	h.flags, h.why = map[string]bool{}, ""
+	h.flags, h.why, h.barred = map[string]bool{}, "", false
 	name := str(args["name"])
 	switch in {
 	case "PROPOSE", "CHANGE":
@@ -522,6 +575,8 @@ func (h *Host) Before(args map[string]any) {
 		}
 		if err != nil {
 			h.flags["unsound"], h.why = true, err.Error()
+			var no *notAllowed
+			h.barred = errors.As(err, &no)
 			return
 		}
 		_ = d
@@ -546,6 +601,14 @@ func (h *Host) Why() string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.why
+}
+
+// Barred: the last request was refused by May's word, which is Why and is said by itself: the rules' sentence for a
+// proposal that is not taken ("it names something that is not here") would be false of it.
+func (h *Host) Barred() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.barred
 }
 
 func same(a, b string) bool { return slug(a) == slug(b) && slug(a) != "" }
@@ -645,7 +708,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		if h.inflight != nil && slot != "" {
 			m := *h.inflight
 			h.inflight = nil
-			h.record(Event{Kind: "started", Run: slot, ID: m.id, Moment: m.words})
+			h.record(Event{Kind: "started", Run: slot, ID: m.id, Moment: m.words, Due: m.due})
 			go h.advance(slot)
 		}
 	case "resume":
@@ -656,6 +719,11 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 	case "restore":
 		if r := h.runs[slot]; r != nil && r.going { // it was between steps: on with the next
 			r.going = false
+			if late := h.tooLate(r.at); late != "" {
+				h.record(Event{Kind: "missed", ID: r.id, Run: slot, Moment: "it was under way", Why: late})
+				h.lines = append(h.lines, "+reported(stop,"+slot+")")
+				return
+			}
 			h.lines = append(h.lines, "+reported(wake,"+slot+")")
 		}
 	case "finish":
@@ -731,7 +799,9 @@ func (h *Host) advance(slot string) {
 			continue
 		}
 		status, text := "refused", "she has no way to ask a card"
-		if h.Call != nil {
+		if no := h.may(st); no != "" {
+			text = no
+		} else if h.Call != nil {
 			status, text = h.Call(o, st.Card, st.Args)
 		}
 		line := "+reported(step_no," + slot + ")"
@@ -750,6 +820,19 @@ func (h *Host) advance(slot string) {
 		}
 	}
 }
+
+// may is why a step may not be done where she is ("" it may).
+func (h *Host) may(st Step) string {
+	if h.May == nil {
+		return ""
+	}
+	return h.May(st.Card, st.Args)
+}
+
+// notAllowed is May's word for a step of a proposal.
+type notAllowed struct{ why string }
+
+func (e *notAllowed) Error() string { return e.why }
 
 // push records a run's event and gives the rules its line, if the run is still there.
 func (h *Host) push(slot, line string, e Event) {
