@@ -125,7 +125,7 @@ func TestInACarEveryAskingSaysWhereItCameFrom(t *testing.T) {
 			r.k.ConfirmFrom(ViaRoom, "no")
 		},
 		"no tool's deed": func(ctx context.Context) {
-			if _, err := r.k.TellAsked(ctx, "driving_wish(pace_easy)", "helm(assisted)"); err != nil {
+			if _, err := r.k.TellAsked(ctx, "driving_wish(lower,driving_pace)", "helm(assisted)"); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -168,14 +168,14 @@ func TestOnlyTheWheelsWishOfTheDrivingIsPassedOn(t *testing.T) {
 		from   string
 		passed bool
 	}{{dialoguegate.FromElsewhere, false}, {dialoguegate.FromUnknown, false}, {dialoguegate.FromWheel, true}} {
-		out, err := r.k.TellAsked(spokenFrom(c.from), "driving_wish(pace_easy)", "helm(assisted)")
+		out, err := r.k.TellAsked(spokenFrom(c.from), "driving_wish(lower,driving_pace)", "helm(assisted)")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := slices.Contains(out, "pass_on(pace_easy)"); got != c.passed {
+		if got := slices.Contains(out, "pass_on(lower,driving_pace)"); got != c.passed {
 			t.Errorf("a wish from %s: passed on %v, want %v (%v)", c.from, got, c.passed, out)
 		}
-		if got := slices.Contains(out, "for_the_driver(pace_easy)"); got == c.passed {
+		if got := slices.Contains(out, "for_the_driver(lower,driving_pace)"); got == c.passed {
 			t.Errorf("a wish from %s: left for the driver %v (%v)", c.from, got, out)
 		}
 	}
