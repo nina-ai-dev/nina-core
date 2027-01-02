@@ -252,9 +252,26 @@ func TestADirectorWithNoHomeIsToldWhereAVoiceCameFrom(t *testing.T) {
 			t.Fatalf("%s: not admitted: %s", name, why)
 		}
 		done(true)
-		if got := places(heard()); len(got) != 1 || got[0] != c.want {
+		asked := heard()
+		if got := places(asked); len(got) != 1 || got[0] != c.want {
 			b, _ := json.Marshal(got)
 			t.Errorf("%s: told %s, want %q", name, b, c.want)
+		}
+		if c.want == "" {
+			if got := cars(asked); !only(got, "") {
+				t.Errorf("%s: told of the car %q", name, got)
+			}
+			continue
+		}
+		if got := cars(asked); !only(got, "car(parked)") { // and how the car stands, as with a home
+			t.Errorf("%s: a deed told of the car %q", name, got)
+		}
+		k.CarChanged()
+		k.Tell("question_due")
+		k.Cfg.CarSeen = func() string { return CarDriving }
+		k.Tell("car(parked)", "question_due") // its own look, and no second one
+		if got := cars(heard()); len(got) != 3 || !only(got, "car(parked)") {
+			t.Errorf("%s: told of the car %q, want it once with each", name, got)
 		}
 	}
 }

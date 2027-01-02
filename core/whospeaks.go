@@ -50,8 +50,8 @@ func (k *Core) askedFrom(from string, f func()) {
 }
 
 // placedDirector is her link's director in a car: to every question it adds the car's state (car.go carAtom), and to
-// one that says who asks, where they spoke from, each unless the question says so itself (Held, TellAsked). Nothing else is added to, and what was added is not handed back as
-// something she concluded.
+// one that says who asks, where they spoke from, each unless the question says so itself (Held, TellAsked). What was
+// added is not handed back as something she concluded.
 type placedDirector struct {
 	k     *Core
 	inner ontolink.Director
