@@ -211,6 +211,9 @@ type Config struct {
 	// is read (the car's: level_by, unread, going_on, at, still, road, suspected). Each passes knownOnly with the
 	// others; a level_by and an unread are made to agree with the level that stands (hostReadings). Nil: none.
 	HostReadings func() []string
+	// MayOffer checks the moment before offering or saving an unsolicited idea.
+	// Nil leaves the host's ordinary quiet and presence checks in charge.
+	MayOffer func(*Core) bool
 	// Late: a host that tells her director an occasion of its own (Tell) hears here, one by one, what is concluded of
 	// something that was told late, her director having been busy (latesay.go). Nil: nobody hears it.
 	Late func(atom string)

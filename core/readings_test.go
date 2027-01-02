@@ -107,3 +107,23 @@ func TestWithNoHostHooksAQuestionsReadingsAreAsBefore(t *testing.T) {
 		t.Fatalf("a host with no readings changed the question: %v → %v", w, w2)
 	}
 }
+
+// A missed moment must not leave an idea on the ledger of recent offers.
+// The very same suggestion can still be made when the host lets it through.
+func TestAnIdeaDeniedItsMomentIsNotKept(t *testing.T) {
+	allow := false
+	rigConfig = func(c *Config) { c.MayOffer = func(*Core) bool { return allow } }
+	defer func() { rigConfig = nil }()
+	r := newRig(t, tasks.All)
+	offer := func() string { return r.k.loopOffer("one", "a test", "a reading", "an idea") }
+	if got := offer(); got != "not offered" {
+		t.Fatal(got)
+	}
+	allow = true
+	if got := offer(); got != "said" && got != "kept" {
+		t.Fatal(got)
+	}
+	if got := offer(); got != "offered before" {
+		t.Fatal(got)
+	}
+}
